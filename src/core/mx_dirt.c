@@ -84,7 +84,7 @@ static unsigned ra_bumps_percent=100,ra_rolling_bumps_percent=60;
 static unsigned ra_hardness_percent=100,ra_breakdown_percent=100,ra_drying_percent=100,ra_sweep_percent=100;
 static unsigned ra_extra_riders=0,ra_live_gate=1,ra_live_wear=0;
 /* [terrain]: how worn tiles are handed to the game (see mxb_publication_hooks_pacing) */
-static unsigned ra_batch_tiles=4,ra_send_interval=0,ra_bulk_tiles=32;
+static unsigned ra_batch_tiles=4,ra_send_interval=0,ra_bulk_tiles=32,ra_host_mismatch=4096;
 /* Online wear (EXPERIMENTAL, [online] online_wear=1): active in online race events too, and the other riders wear the track
    (mxdirt_remote.h). ra_online: this event is a race. No pre-wear, ghosts, lap recording or saved soil / marks there. */
 static unsigned ra_online_wear=0,ra_online_echo=0;static int ra_online;
@@ -896,15 +896,20 @@ static int ra_prepare_transport(void) {
  c.near_code=ra_transport_code;c.near_code_bytes=4096;c.span=ra_span;
  c.target_capacity=2;c.native_event_capacity=32;c.max_changed_cells=RA_CELLS<262144?RA_CELLS:262144;
  size_t tiles=(size_t)((ra_geom.width+63)/64)*((ra_geom.height+63)/64);
- c.max_batch_tiles=tiles<32?tiles:32;c.trace_capacity=1024; /* fork: up to [terrain] bulk_batch_tiles while a big change drains (else batch_tiles) */
+ c.max_batch_tiles=tiles<32?tiles:32;c.trace_capacity=1024;c.host_mismatch_cells=ra_host_mismatch; /* fork: up to [terrain] bulk_batch_tiles while a big change drains (else batch_tiles) */
  ra_transport_config=c;MxbTransportFacts f=ra_facts(1,0);
- MxbTransportCreateReport report;
+ MxbTransportCreateReport report;memset(&report,0,sizeof(report));
  ra_transport=mxb_transport_create_report(&c,&f,&report);
  /* Another native terrain writer (MX's own tyre digging) is adopted per tile
     instead of faulting the whole ledger: no global resync hitch, no shutdown. */
  if(ra_transport)mxb_transport_set_adopt_foreign(ra_transport,1);
  if(ra_transport)(void)mxb_transport_pacing(ra_transport,ra_batch_tiles,ra_send_interval);
- if(ra_log&&!ra_bootstrap_gap){fprintf(ra_log,"{\"active\":true,\"kind\":\"transport_create\",\"generation\":%llu,\"stage\":\"%s\",\"side\":%d,\"succeeded\":%s}\n",(unsigned long long)ra_generation,report.stage,report.side,ra_transport?"true":"false");fflush(ra_log);}
+ /* fork: also during the startup bootstrap (its first 3 tries and every 20th), with what differs on a mismatch */
+ {static unsigned tries;static uint64_t tries_gen;if(tries_gen!=ra_generation){tries_gen=ra_generation;tries=0;}tries++;
+ if(ra_log&&(!ra_bootstrap_gap||tries<=3||tries%20==0)){fprintf(ra_log,"{\"active\":true,\"kind\":\"transport_create\",\"generation\":%llu,\"try\":%u,\"stage\":\"%s\",\"side\":%d,\"succeeded\":%s",(unsigned long long)ra_generation,tries,report.stage,report.side,ra_transport?"true":"false");
+  if(report.diff_cells){const size_t wd=ra_geom.width?ra_geom.width:1;fprintf(ra_log,",\"diff_cells\":%llu,\"first_diff\":[%llu,%llu],\"host_range\":[%ld,%ld],\"published_range\":[%ld,%ld],\"tolerated\":%d",(unsigned long long)report.diff_cells,
+   (unsigned long long)(report.first_diff%wd),(unsigned long long)(report.first_diff/wd),(long)report.src_min,(long)report.src_max,(long)report.pub_min,(long)report.pub_max,report.tolerated);}
+  fprintf(ra_log,"}\n");fflush(ra_log);}}
  if(!ra_transport){ra_bootstrap_requested=!strcmp(report.stage,"host_source_mismatch")||!strcmp(report.stage,"stream_last_mismatch")||!strcmp(report.stage,"pending_not_zero")||!strcmp(report.stage,"dirty_flags_not_zero");ra_mark(RA_TRANSPORT,-1);return 0;}
  /* Prepare the solver only after the native streams agree. An earlier loading
     callback must not leave a zero seed cached for a later retry after saved
@@ -1000,7 +1005,7 @@ static const RaSetting ra_settings[]={
  {"soil","extra_riders",0,0,15,&ra_extra_riders},{"soil","ghost_riders",0,0,MXDIRT_SESSION_MAX_GHOSTS,&ra_ghost_riders},
  {"soil","record_ghosts",1,0,1,&ra_record_ghosts},{"soil","follow_game_deformation",1,0,1,&ra_follow_game_deformation},
  {"soil","game_deformation_reference_percent",25,1,200,&ra_game_deformation_reference},{"soil","live_wear_percent",0,0,200,&ra_live_wear},
- {"terrain","batch_tiles",4,1,4,&ra_batch_tiles},{"terrain","bulk_batch_tiles",32,4,32,&ra_bulk_tiles},{"terrain","send_interval_ms",0,0,250,&ra_send_interval},
+ {"terrain","batch_tiles",4,1,4,&ra_batch_tiles},{"terrain","bulk_batch_tiles",32,4,32,&ra_bulk_tiles},{"terrain","host_mismatch_cells",4096,0,65536,&ra_host_mismatch},{"terrain","send_interval_ms",0,0,250,&ra_send_interval},
  {"online","online_wear",0,0,1,&ra_online_wear},{"debug","online_echo",0,0,1,&ra_online_echo},{"debug","dump_terrain",0,0,1,&ra_dump_terrain},
 };
 enum { RA_SETTINGS=sizeof(ra_settings)/sizeof(*ra_settings) };

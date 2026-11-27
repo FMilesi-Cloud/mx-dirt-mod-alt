@@ -41,6 +41,7 @@ typedef struct {
  MxbPacingSpan span;void *span_user;
  MxbTransportPatch patch;void *patch_user;
  size_t target_capacity,native_event_capacity,max_changed_cells,max_batch_tiles,trace_capacity;
+ size_t host_mismatch_cells; /* fork: tolerate up to this many cells of a host full DFM that never matches the published one (0 = strict) */
  /* Production: NULL selects exact native targets. Private fixtures may supply
     equivalent functions; never use these overrides in an installed build. */
  MxbNativePublisher fixture_publisher;MxbNativeReplace fixture_replace;
@@ -76,7 +77,9 @@ size_t mxb_transport_flagged(const MxdirtTransport *);
 MxdirtTransport *mxb_transport_create(const MxbTransportConfig *,const MxbTransportFacts *);
 /* First rejected startup predicate, captured synchronously on the owner.
    Strings are static; this report never borrows native memory. */
-typedef struct { const char *stage; int side; } MxbTransportCreateReport;
+/* fork: on a mismatch of the host's full DFM with the published one: how many cells differ, the first, and the
+   value ranges of both (diagnostics for tracks whose terrain never settles) */
+typedef struct { const char *stage; int side; size_t diff_cells,first_diff; int32_t src_min,src_max,pub_min,pub_max; int tolerated; } MxbTransportCreateReport;
 MxdirtTransport *mxb_transport_create_report(const MxbTransportConfig *,const MxbTransportFacts *,MxbTransportCreateReport *);
 /* Parent's copied solver seed must match this prepared ledger exactly. Private
    copied arrays only; verified owner/gap facts required, no native write occurs. */

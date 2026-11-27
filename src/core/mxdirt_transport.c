@@ -74,7 +74,7 @@ static void patch_plan(TransportPatch *p,void *address,const void *before,const 
 static void relay(unsigned char *p,const void *fn){const unsigned char j[6]={0xff,0x25,0,0,0,0};memcpy(p,j,6);memcpy(p+6,&fn,8);}
 static int all_zero(const void *p,size_t n){const unsigned char *v=p;for(size_t i=0;i<n;i++)if(v[i])return 0;return 1;}
 static int create_reject(MxbTransportCreateReport *r,const char *stage,int side){
- if(r)*r=(MxbTransportCreateReport){stage,side};return 0;
+ if(r){r->stage=stage;r->side=side;}return 0; /* fork: keeps the mismatch details measured just before */
 }
 static int clean_binding_report(MxdirtTransport *t,MxbTransportCreateReport *r){
  for(int side=0;side<2;side++)if(!mxb_pace_binding(&t->context,side,NULL))return create_reject(r,"stream_binding",side);
@@ -100,7 +100,18 @@ static int clean_binding_report(MxdirtTransport *t,MxbTransportCreateReport *r){
   if(!mxb_pace_span(&t->context,last,t->cells*4,0))return create_reject(r,"stream_last_span",side);
   /* The client sends increments; the host sends full DFM. A stopped, fully
      converged nonzero DFM is a valid initial surface, not unfinished work. */
-  if(side?memcmp(source,t->published,t->cells*4):!all_zero(source,t->cells*4))return create_reject(r,side?"host_source_mismatch":"pending_not_zero",side);
+  /* fork: some tracks ship a host full DFM that differs from the published one in a small fixed patch (Linkoping: the
+     same 364 cells on every try), so the native stream never converges - the game's own digging does not work there
+     either. Up to host_mismatch_cells such cells are tolerated: the published surface is taken as the start, and the
+     host's resend of those tiles is adopted like any other native writer's (adopt_foreign). */
+  if(side&&memcmp(source,t->published,t->cells*4)){
+   const int32_t *s=(const int32_t*)source;size_t diff=0,first=(size_t)-1;int32_t smin=INT32_MAX,smax=INT32_MIN,pmin=INT32_MAX,pmax=INT32_MIN;
+   for(size_t k=0;k<t->cells;k++){const int32_t a=s[k],b=t->published[k];
+    if(a<smin)smin=a;if(a>smax)smax=a;if(b<pmin)pmin=b;if(b>pmax)pmax=b;if(a!=b){if(!diff)first=k;diff++;}}
+   if(r){r->diff_cells=diff;r->first_diff=first;r->src_min=smin;r->src_max=smax;r->pub_min=pmin;r->pub_max=pmax;}
+   if(diff>t->c.host_mismatch_cells)return create_reject(r,"host_source_mismatch",side);
+   if(r)r->tolerated=1;}
+  if(!side&&!all_zero(source,t->cells*4))return create_reject(r,"pending_not_zero",side);
   if(memcmp(last,t->published,t->cells*4))return create_reject(r,"stream_last_mismatch",side);
   const int16_t *peer_base=(const int16_t*)mxb_pace_ptr(grid+0x748),*peer_height=(const int16_t*)mxb_pace_ptr(grid+0x750);
   if(!mxb_pace_span(&t->context,peer_base,t->cells*2,0)||!mxb_pace_span(&t->context,peer_height,t->cells*2,0))return create_reject(r,"peer_height_spans",side);
