@@ -398,6 +398,16 @@ API void Draw(int state,int *quads,void **quad_data,int *strings,void **string_d
  if(!ours){memset(menu_down,1,sizeof(menu_down));return;} /* keys held while away never count as presses */
  if(menu_edge(VK_F8)){menu_open=!menu_open;menu_typing=0;if(menu_open){menu_load();menu_presets_scan();memset(menu_down,1,sizeof(menu_down));menu_down[VK_F8]=1;}}
  if(!menu_open){ /* fork: a small line while a wave / crew job / soaking runs, so nothing changes out of nowhere */
+  /* fork: while the startup bootstrap waits for the game to settle the track's terrain (the ground does not deform
+     yet), then "ready" for 4 s once it is adopted */
+  {static int was_waiting;static DWORD ready_tick;const DWORD now=GetTickCount();
+   const int waiting=ra_bootstrap_phase==RA_BOOT_DRAINING&&!ra_bootstrap_cancel&&!ra_transport;
+   if(was_waiting&&!waiting&&ra_transport)ready_tick=now;was_waiting=waiting;
+   if(waiting||(ready_tick&&now-ready_tick<4000)){menu_nq=menu_ns=0;MenuString *m=menu_text(.03f,.93f,0,waiting?0xFF60D0FFul:0xFF80FF80ul);
+    if(waiting)snprintf(m->text,100,menu_lang?"MX Dirt: waiting for the track's terrain (%llu s) - the ground does not deform yet":"MX Dirt: esperando el terreno de la pista (%llu s) - el piso todavia no se deforma",
+     (unsigned long long)(ra_bootstrap_elapsed/1000));
+    else snprintf(m->text,100,"%s",menu_lang?"MX Dirt: ready":"MX Dirt: listo");
+    *quads=0;*quad_data=menu_quads;*strings=menu_ns;*string_data=menu_strings;return;}}
   const LONG kind=ra_job_kind,pct=ra_job_pct;if(!kind||!ra_session)return;menu_nq=menu_ns=0;
   static const char *const es[6]={"","Reseteando la pista","Alisando la pista","Niveladora en la pista","Regador en la pista","La tierra se esta mojando"};
   static const char *const en[6]={"","Resetting the track","Smoothing the track","Grader on the track","Water truck on the track","The soil is soaking up water"};

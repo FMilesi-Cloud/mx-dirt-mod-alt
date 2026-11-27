@@ -236,11 +236,15 @@ static void soft_update(MxDirtGl *p,const MxDirtSoftInput *s,const float *modelv
  if(fl>1e-3f){cx+=fx/fl*25.f;cz+=fz/fl*25.f;}
  const float tile_m=s->cell*SOFT_TILE;
  const int32_t tx0=(int32_t)floorf(cx/tile_m)-SOFT_SLOTS/2,tz0=(int32_t)floorf(cz/tile_m)-SOFT_SLOTS/2;
- for(int j=0;j<SOFT_SLOTS;j++)for(int i=0;i<SOFT_SLOTS;i++){
+ /* fork: at most 512 tile uploads a frame, rows from the middle of the window (the camera) outward: a track load or
+    reset changes every slot (16384 x 2 KB), which stalled the first frames for 100+ ms */
+ unsigned uploads=0;
+ for(int jj=0;jj<SOFT_SLOTS;jj++)for(int i=0;i<SOFT_SLOTS;i++){const int j=SOFT_SLOTS/2+((jj&1)?-(jj+1)/2:jj/2);
   const int32_t tx=tx0+i,tz=tz0+j;const unsigned sx=(unsigned)tx&(SOFT_SLOTS-1),sz=(unsigned)tz&(SOFT_SLOTS-1),slot=sz*SOFT_SLOTS+sx;
   uint32_t id=UINT32_MAX,serial=0;const uint8_t *data=NULL;
   if(tx>=0&&tz>=0&&(uint32_t)tx<s->tiles_x&&(uint32_t)tz<s->tiles_z){size_t t=(size_t)tz*s->tiles_x+(uint32_t)tx;id=(uint32_t)t+1;serial=s->serial[t];data=s->tile[t];}
   if(p->soft_slot[slot]==id&&p->soft_slot_serial[slot]==serial)continue;
+  if(++uploads>512)continue;
   glTexSubImage2D(GL_TEXTURE_2D,0,(GLint)(sx*SOFT_TILE),(GLint)(sz*SOFT_TILE),SOFT_TILE,SOFT_TILE,X_RG,GL_UNSIGNED_BYTE,data?data:soft_neutral);
   p->soft_slot[slot]=id;p->soft_slot_serial[slot]=serial;
   if(p->slot_data[slot]!=(data!=NULL)){p->slot_data[slot]=data!=NULL;p->occ_dirty=1;}

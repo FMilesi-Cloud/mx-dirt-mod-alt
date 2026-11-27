@@ -33,6 +33,9 @@
    untouched layer top, bit7 crisp tread | bits 6..5 freshness (3 just made .. 0
    settled) | bits 4..0 travel angle mod pi in 1/32 of pi} (ABI 3);
    a NULL tile is untouched {128,0}. soft_tile_serial[t] changes when tile t does.
+   Live tyres (ABI 4, display only): the player's two contacts of the latest step, bit w of tyre_mask set when
+   wheel w (0 front, 1 rear) touches the ground. tyre[w] = {x, z (world m), forward x, z (unit), ground speed
+   m/s, drive spin 0..1, brake skid 0..1, tyre width m}.
    ABI 4 (fork, phases 3-4), same texels as sim_comp:
      sim_water     standing water 0..255 = 0..5.1 cm
      sim_crust     dry crust 0..255
@@ -44,7 +47,8 @@
      the machine beyond its height window. crew_ground_ok 0 = not available. */
 /* ABI 7: crew_grid[7][3]: the core's ground (as crew_y) under the machine, 7 stations along its heading from -4.5 to
      +4.5 m by 1.5 m, at -1.8 / 0 / +1.8 m to its right - the real profile (jumps, faces) where the window does not reach */
-enum { MXDIRT_FRAME_ABI = 7 };
+/* ABI 8: fork ABI 7 + upstream 1.8.0 live tyres. */
+enum { MXDIRT_FRAME_ABI = 8 };
 typedef struct {
     uint32_t abi, bytes, owner_thread, reserved;
     uint64_t generation;          /* changes on every track load */
@@ -62,6 +66,7 @@ typedef struct {
     int32_t crew_kind; float crew_x_m, crew_z_m, crew_fwd[2], crew_speed;
     int32_t crew_ground_ok; float crew_y, crew_slope[2], crew_ref[3];
     float crew_grid[7][3];
+    uint32_t tyre_mask, tyre_reserved; float tyre[2][8];
 } MxDirtFrame;
 /* Returns 1 and fills *out, or 0 (core not live / wrong thread / abi or bytes mismatch). */
 typedef int (*MxDirtBorrowFrameFn)(uint32_t abi, uint32_t bytes, MxDirtFrame *out);

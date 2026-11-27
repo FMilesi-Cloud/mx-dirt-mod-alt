@@ -5,7 +5,7 @@
 > Versión alternativa de **[MX Dirt Mod](https://github.com/kadenball/mx-dirt-mod)** de **kadenball** para MX Bikes.
 > An alternative version of **[MX Dirt Mod](https://github.com/kadenball/mx-dirt-mod)** by **kadenball** for MX Bikes.
 
-![license](https://img.shields.io/badge/license-GPL--3.0-blue) ![base](https://img.shields.io/badge/based%20on-MX%20Dirt%20Mod%201.7.1-8a5a2b) ![version](https://img.shields.io/badge/version-1.7.1--alt.2-2b7a8a) ![game](https://img.shields.io/badge/MX%20Bikes-Steam%20build%2023566986-555)
+![license](https://img.shields.io/badge/license-GPL--3.0-blue) ![base](https://img.shields.io/badge/based%20on-MX%20Dirt%20Mod%201.8.0-8a5a2b) ![version](https://img.shields.io/badge/version-1.7.1--alt.2-2b7a8a) ![game](https://img.shields.io/badge/MX%20Bikes-Steam%20build%2026852311-555)
 
 ---
 
@@ -121,7 +121,7 @@ Más diagramas (cómo funciona cada cosa nueva): [`docs/diagrams/`](docs/diagram
 
 ### Instalación
 
-**Requisitos:** Windows 10/11 64 bits, **MX Bikes de Steam, build 23566986** (el hash exacto está en `SUPPORTED_EXE.txt`; con otra versión el mod se apaga solo y el juego anda normal), OpenGL 4.
+**Requisitos:** Windows 10/11 64 bits, **MX Bikes de Steam, build 26852311** (el hash exacto está en `SUPPORTED_EXE.txt`; con otra versión el mod se apaga solo y el juego anda normal), OpenGL 4.
 
 1. Cerrá MX Bikes.
 2. Bajá `MX-Dirt-Mod-Alt-<versión>.zip` de **Releases** y descomprimilo.
@@ -354,7 +354,7 @@ More diagrams (how each new part works): [`docs/diagrams/`](docs/diagrams/) and 
 
 ### Install
 
-**Requirements:** Windows 10/11 64-bit, **MX Bikes from Steam, build 23566986** (exact hash in `SUPPORTED_EXE.txt`; with any other version the mod switches itself off and the game runs normally), OpenGL 4.
+**Requirements:** Windows 10/11 64-bit, **MX Bikes from Steam, build 26852311** (exact hash in `SUPPORTED_EXE.txt`; with any other version the mod switches itself off and the game runs normally), OpenGL 4.
 
 1. Close MX Bikes.
 2. Download `MX-Dirt-Mod-Alt-<version>.zip` from **Releases** and extract it.

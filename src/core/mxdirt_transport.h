@@ -80,6 +80,8 @@ MxdirtTransport *mxb_transport_create(const MxbTransportConfig *,const MxbTransp
 /* fork: on a mismatch of the host's full DFM with the published one: how many cells differ, the first, and the
    value ranges of both (diagnostics for tracks whose terrain never settles) */
 typedef struct { const char *stage; int side; size_t diff_cells,first_diff; int32_t src_min,src_max,pub_min,pub_max; int tolerated; } MxbTransportCreateReport;
+/* Diagnostic: cells that differed on the last host_source / stream_last mismatch. */
+extern size_t mxb_transport_diag_diff,mxb_transport_diag_first;extern int32_t mxb_transport_diag_src,mxb_transport_diag_pub;
 MxdirtTransport *mxb_transport_create_report(const MxbTransportConfig *,const MxbTransportFacts *,MxbTransportCreateReport *);
 /* Parent's copied solver seed must match this prepared ledger exactly. Private
    copied arrays only; verified owner/gap facts required, no native write occurs. */
