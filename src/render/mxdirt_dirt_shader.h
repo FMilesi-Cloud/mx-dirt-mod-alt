@@ -75,7 +75,7 @@ static const char mxdirt_fragment_sink[]="#define SINK 1\n";
 static const char mxdirt_fragment_body[]=
  "uniform sampler2D heights,background,clods;uniform ivec2 viewport_origin;uniform mat4 view,projection;uniform vec3 texel0;"
  "uniform vec2 spacing,fade,shift;uniform vec4 bounds,ramp;uniform vec3 camera;uniform float height_scale,strength,base_grain,relief,soft_lift;"
- "uniform sampler2D state,state2;uniform int state_on;"
+ "uniform sampler2D state,state2;uniform int state_on,surface;"
  "uniform sampler2D soft;uniform int soft_on,soft_mode;uniform vec2 soft_origin;uniform vec4 soft_window;uniform float soft_cell,soft_depth,soft_unit;"
  /* perf: one texel per soft tile slot (64x64, wraps like the window): 0 = no soft texel within one tile
     (soft_tile metres) of any point of this tile was ever touched. There the layer is flat at its rest
@@ -167,7 +167,11 @@ static const char mxdirt_fragment_body[]=
  "if((soft_mode&1)!=0&&dot(sh,sh)>4e-6){g+=sh/spacing;w.xz+=sh;p=w.xz;"
  "float hy=texture(heights,(g+shift)/SIDE).r*height_scale;vec4 c=projection*view*vec4(p.x,texel0.y+hy+.004,p.y,1.);"
  "if(c.w>.05){vec2 n=c.xy/c.w;if(abs(n.x)<.999&&abs(n.y)<.999)pix=ivec2((n*.5+.5)*vec2(textureSize(background,0)));}}}}"
- "vec3 native=texelFetch(background,pix,0).rgb;"
+ /* (1.8.0) the snapshot holds whatever the game drew before the terrain - on the bike camera the bike itself: a
+    re-projected pixel that is not like this pixel's own ground is not ground (the white fender smeared into
+    the rut beside it), so the pixel keeps its own colour */
+ "vec3 native=texelFetch(background,pix,0).rgb;{vec3 own=texelFetch(background,ivec2(gl_FragCoord.xy)-viewport_origin,0).rgb;"
+ "if(max(max(abs(native.r-own.r),abs(native.g-own.g)),abs(native.b-own.b))>.22)native=own;}"
  "float lum0=dot(native,vec3(.299,.587,.114));"
  "float green=clamp((native.g-max(native.r,native.b))/max(lum0,.02)*4.,0.,1.);"
  /* native sun, eye space -> world via the captured terrain view */
@@ -190,7 +194,10 @@ static const char mxdirt_fragment_body[]=
  /* depth shading: the deformation at this pixel - exact up close, the mean of the ~5 cells already read
     where a pixel covers more than a cell (a thin rut far away stays a steady darker line, no sparkle) */
  "float dz=mix(dd,(2.*dd+(xp.r-xp.g)+(xm.r-xm.g)+(zp.r-zp.g)+(zm.r-zm.g)+2.*(ring.r-ring.g))*.125,smoothstep(.5,2.,px/min(spacing.x,spacing.y)));"
+ /* (1.8.0) darkness tops out at ~11 cm; deeper than that the cut shows subsoil COLOUR instead (subsoil below) -
+    more darkness turned deep ruts and crash holes into near-black patches */
  "float r_dark=pow(clamp((-dz-.008)/.10,0.,1.),.6),r_light=pow(clamp((dz-.010)/.14,0.,1.),.7);"
+ "float subsoil=smoothstep(.05,.22,-dz);"
  /* soil state: the dirt sim's own per-texel state, else height-only defaults */
  "float s_pack=0.,s_loose=0.,wet=.35,s_clod=0.;"
  "if(state_on!=0){vec4 q=texture(state,(g+shift)/SIDE);s_pack=q.r;s_loose=q.g;wet=q.b;s_clod=q.a;}"
@@ -219,7 +226,8 @@ static const char mxdirt_fragment_body[]=
     Nothing uses it on untouched ground without the soft layer. */
  "if(abs(det)>1e-14&&pa*pa<.05*px&&(worked>.003||soft_on!=0)){mat2 Ji=mat2(dpy.y,-dpx.y,-dpy.x,dpx.x)/det;"
  "for(int i=0;i<6;i++){float a=1.0472*float(i)+.5236;vec2 o=Ji*(vec2(cos(a),sin(a))*.02);float ol=length(o);if(ol>10.)o*=10./ol;"
- "blur+=texelFetch(background,clamp(pix+ivec2(round(o)),ivec2(0),vmax),0).rgb;bw+=1.;}}"
+ "vec3 b=texelFetch(background,clamp(pix+ivec2(round(o)),ivec2(0),vmax),0).rgb;" /* (1.8.0) skip samples that are not this ground (the bike, a post) */
+ "float k=1.-smoothstep(.12,.25,max(max(abs(b.r-native.r),abs(b.g-native.g)),abs(b.b-native.b)));blur+=b*k;bw+=k;}}"
  "vec3 albedo=mix(native,blur/bw,worked*(.12+.28*firm));" /* loose dirt keeps its grit, packed lines smooth out */
  /* clods (~4-6 cm) on loose soil, crumbs (~2 cm) on worked soil, soft swell (~20 cm) */
 #if MXDIRT_DETAIL_AREA
@@ -338,14 +346,33 @@ static const char mxdirt_fragment_body[]=
  "val+=(-.07*s_press*(.5+.5*damp)+s_lip*(.06+.10*s_new)*(1.-.5*damp)-.04*s_new*s_press)*s_vis;sat+=(-.06*s_lip*(.4+.6*s_new)+.04*s_new*s_press)*s_vis;"
  /* depth shading: up to -24 % in a rut 11 cm deep, +11 % on soil raised 15 cm, at relief 1. Less where the
     floor is already darkened as damp, so deep wet ruts do not go black. */
- "val*=1.-relief*.24*r_dark*(1.-.45*wetv)+relief*.11*r_light;"
+ "val*=max(.70,1.-relief*.18*r_dark*(1.-.45*wetv)+relief*.11*r_light);" /* (1.8.0) never near black, even at relief 200 */
+ /* (1.8.0) the chosen surface ([soil] surface), on worked ground only (untouched ground keeps the game's look):
+    loam darker and richer, hardpack lighter and dusty, sand pale and light, mud dark, rich and wet */
+ "if(surface==1){val*=1.-.20*worked;sat+=.22*worked;}"
+ "else if(surface==2){val*=1.+.12*worked;sat*=1.-.40*worked;}"
+ "else if(surface==3){val*=1.+.15*worked;sat*=1.-.30*worked;}"
+ "else if(surface==4){val*=1.-.32*worked;sat+=.30*worked;}"
  "vec3 soilc=max(mix(vec3(lum),albedo,sat),0.)*val;"
+ "if(surface==3)soilc=mix(soilc,vec3(dot(soilc,vec3(.299,.587,.114)))*vec3(1.16,1.,.72),.60*worked);"
+ "else if(surface==4)soilc*=mix(vec3(1.),vec3(.95,.86,.76),worked);"
  /* fork (4): a puddle - dark muddy water with a sky tint */
  "soilc=mix(soilc,soilc*vec3(.40,.37,.33)+vec3(.035,.04,.045),wt*(1.-green));"
+ /* (1.8.0) subsoil: a cut deeper than ~5 cm exposes the denser soil under the dry top - the track's own dirt colour
+    turned browner and redder and a little deeper (sand: damper and darker, not redder), fully by ~22 cm */
+ "{float sl=dot(soilc,vec3(.299,.587,.114));vec3 sub=soilc*(surface==3?vec3(.92,.90,.86):vec3(1.12,.93,.78));"
+ "sub*=.90*sl/max(dot(sub,vec3(.299,.587,.114)),1e-3);soilc=mix(soilc,sub,.75*subsoil*worked*(1.-green));}"
  /* sheen: wet rut bottoms and damp hard-pack, never loose dirt or grass */
  "vec3 V=normalize(camera-w),Hv=normalize(L+V);"
  "float gloss=(.06*firm*(.3+.7*damp)+.16*wetv+.05*s_press*s_vis*damp)*(1.-.8*loose)*(1.-green)+.85*wt*(1.-green);"
- "float spec=2.*gloss*pow(max(dot(nd,Hv),0.),40.)*max(dot(nd,L),0.);"
+ "if(surface==4)gloss+=.16*worked*(1.-green)*max(dug,s_press*s_vis);else if(surface==2||surface==3)gloss*=.3;"
+ /* (1.8.0) specular anti-aliasing: a 40-power highlight on pixel-sized bumps (knob prints, crumbs, clods) caught the
+    sun for one frame and flashed white specks just ahead of the bike. The highlight uses half the fine bumps, and
+    widens (and dims to the same energy) by how much the normal changes from one pixel to the next; capped, as the
+    sun's mirror point 1-3 m ahead of a helmet camera read as a bright patch riding along with the bike. */
+ "vec3 ns=normalize(vec3(-(sharp_slope.x+.3*dslope.x+.5*micro.x),1.,-(sharp_slope.y+.3*dslope.y+.5*micro.y)));"
+ "vec3 dn=abs(dFdx(nd))+abs(dFdy(nd));float a2=2./42.+min(2.*dot(dn,dn),.5),ex=max(2./a2-2.,2.);"
+ "float spec=min(1.2*gloss*pow(max(dot(ns,Hv),0.),ex)*(ex+2.)/42.*max(dot(ns,L),0.),.22);"
  "vec3 sunc=gl_LightSource[0].diffuse.rgb;if(dot(sunc,vec3(1))<.05)sunc=vec3(1);sunc=min(sunc,vec3(1.5));"
  "float sshade=mix(1.,s_shade,s_vis);"
  "vec3 lit=soilc*relight*ao*crevice*shade*lshade*sshade+sunc*spec*shade*sshade;"

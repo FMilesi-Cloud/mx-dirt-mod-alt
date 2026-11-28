@@ -840,9 +840,16 @@ static __declspec(noinline) int ra_outer(int elapsed) {
        if(ra_transport&&ra_transport_recovery_budget&&mxb_transport_state(ra_transport,&st)&&st.faulted){
         if(ra_transport_fault_have!=2){ra_transport_fault_state=st;ra_transport_fault_got=1;ra_transport_fault_have=1;}
         if(mxb_transport_recover(ra_transport,ra_owner)){ra_transport_recoveries++;ra_transport_recovery_budget--;offer=0;ra_reset_check_due=120;}}}
-      {static int boosted;const size_t waiting=mxb_transport_flagged(ra_transport); /* fork: a big change is draining */
+      {static unsigned boosted;static LARGE_INTEGER last;const size_t waiting=mxb_transport_flagged(ra_transport); /* fork: a big change is draining */
        const int want=mxdirt_session_backlog(ra_session)||waiting>12;
-       if(want!=boosted&&mxb_transport_pacing(ra_transport,want?ra_bulk_tiles:ra_batch_tiles,want?0:ra_send_interval))boosted=want;
+       /* fork: the game rebuilds every tile it is handed in that frame (a track reset: 32 a call ran it at ~9 fps
+          for 1.4 s). While draining, the tiles a call follow the frame time: halved over 40 ms, +2 under 25 ms. */
+       LARGE_INTEGER now,qf;QueryPerformanceCounter(&now);QueryPerformanceFrequency(&qf);
+       const double fms=last.QuadPart?(double)(now.QuadPart-last.QuadPart)*1000./(double)qf.QuadPart:0.;last=now;
+       unsigned n=ra_batch_tiles;
+       if(want){n=boosted?boosted:8u;if(fms>40.)n=n/2u;else if(fms>0.&&fms<25.)n+=2u;
+        if(n<ra_batch_tiles)n=ra_batch_tiles;if(n>ra_bulk_tiles)n=ra_bulk_tiles;}
+       if((want?n:0u)!=boosted&&mxb_transport_pacing(ra_transport,n,want?0:ra_send_interval))boosted=want?n:0u;
        float bx,bz;if(mxdirt_session_bike(ra_session,&bx,&bz)) /* the rider's 64-cell tile: those go first */
         mxb_transport_focus(ra_transport,(long)((bx/ra_geom.span_x+.5f)*(float)(ra_geom.width-1))/64,(long)((bz/ra_geom.span_z+.5f)*(float)(ra_geom.height-1))/64);}
       if(offer<0){ra_phase=0;ra_fault(-122);}
