@@ -14,6 +14,7 @@
 #include <string.h>
 #include <wchar.h>
 static DWORD rc_thread;
+static char rc_renderer[128];static float rc_budget_ms=3.f,rc_gpu_ema; /* fork: adaptive quality */ /* fork: GL_RENDERER, for the core menu */
 static int rc_started,rc_live,rc_retire,rc_fault;static double rc_gpu_last; /* fork: for the core menu */
 static int rc_dirt,rc_dirt_fault,rc_soft=1,rc_soft_live,rc_soft_solid=1,rc_tyre_sink=1,rc_soft_mesh=0,rc_soft_live_tyres=1;static float rc_soft_mesh_m=30.f;
 static MxDirt *rc_cpu;static MxDirtGl *rc_gl;static MxDirtLook rc_look;static float rc_settle=1.f;static unsigned rc_jumps; /* fork */
@@ -95,6 +96,7 @@ static void rc_key_poll(void){
 static FILETIME rc_ini_time;
 static int rc_look_read(int startup){
  UINT dirt=GetPrivateProfileIntW(L"renderer",L"dirt_material",1,rc_ini),strength=GetPrivateProfileIntW(L"renderer",L"dirt_strength",135,rc_ini),loose=GetPrivateProfileIntW(L"renderer",L"dirt_loose",55,rc_ini);
+ {UINT b=GetPrivateProfileIntW(L"renderer",L"gpu_budget_tenths_ms",30,rc_ini);rc_budget_ms=b>200?20.f:(float)b/10.f;}
  UINT fade_start=GetPrivateProfileIntW(L"renderer",L"dirt_fade_start",75,rc_ini),fade_end=GetPrivateProfileIntW(L"renderer",L"dirt_fade_end",100,rc_ini);
  /* 45..60 was the default and the most the smaller window of 1.5 could show: a settings file that still says so gets today's default */
  if(fade_start==45&&fade_end==60){fade_start=75;fade_end=100;}
@@ -202,7 +204,7 @@ static int rc_draw_dirt(const MxDirtFrame *frame,const MxDirtCameraScope *scope,
  if(!rc_identity(terrain,frame)){rc_ticks=rc_elapsed(start);return 0;}
  if(!rc_gl){if(!mxdirt_gl_create(&rc_gl,frame->generation)){int stage=0,major=0,profile=0;mxdirt_gl_last_failure(&stage,&major,&profile);
    const char *ver=(const char*)glGetString(GL_VERSION),*ren=(const char*)glGetString(GL_RENDERER);rc_dirt_fault=1;
-   mxdirt_content_note("dirt_disabled resource_create=1 stage=%d gl_major=%d profile_mask=%d gl_version=%s gl_renderer=%s",stage,major,profile,ver?ver:"?",ren?ren:"?");return -1;}else{const char *ren=(const char*)glGetString(GL_RENDERER),*ver=(const char*)glGetString(GL_VERSION);mxdirt_content_note("gl_ready gl_renderer=%s gl_version=%s",ren?ren:"?",ver?ver:"?");}}
+   mxdirt_content_note("dirt_disabled resource_create=1 stage=%d gl_major=%d profile_mask=%d gl_version=%s gl_renderer=%s",stage,major,profile,ver?ver:"?",ren?ren:"?");return -1;}else{const char *ren=(const char*)glGetString(GL_RENDERER),*ver=(const char*)glGetString(GL_VERSION);mxdirt_content_note("gl_ready gl_renderer=%s gl_version=%s",ren?ren:"?",ver?ver:"?");if(ren)snprintf(rc_renderer,sizeof(rc_renderer),"%s",ren);}}
  /* The dirt sim's own per-texel state; without it the pass shades from the height delta only. */
  MxDirtState state;memset(&state,0,sizeof(state));rc_state_live=0;
  if(frame->sim_comp){MxDirtSim sim={frame->sim_comp,frame->sim_loose,frame->sim_moist,frame->sim_clods,frame->sim_size,frame->sim_vertex_exact,frame->sim_moisture,frame->sim_compaction0,frame->sim_steps,frame->sim_water,frame->sim_crust,frame->sim_exposed};
@@ -253,7 +255,12 @@ int mxdirt_content_draw(const MxDirtCameraScope *scope,const MxDirtTsTerrain *te
     (unsigned long long)rc_frames,gap_ms,rc_ticks*rc_ms_per_tick,rc_recentred,rc_stats.changed,(unsigned long long)frame.sim_steps,(double)rc_cam[0],(double)rc_cam[2]);}}}
  int dirt_result=rc_draw_dirt(&frame,scope,terrain);
  rc_frames++;result=dirt_result>0?1:dirt_result;
- {double g=0;if(rc_gl&&mxdirt_gl_gpu(rc_gl,&g,NULL,NULL)){rc_gpu_last=g;rc_gpu_sum+=g;rc_gpu_n++;if(g>rc_gpu_peak)rc_gpu_peak=g;}}
+ {double g=0;if(rc_gl&&mxdirt_gl_gpu(rc_gl,&g,NULL,NULL)){rc_gpu_last=g;rc_gpu_sum+=g;rc_gpu_n++;if(g>rc_gpu_peak)rc_gpu_peak=g;
+   /* fork: adaptive quality - over the budget the relief, clods and crumbs fade nearer (down to .4), back up with room to
+      spare (under 75 %); a ~0.5 s average, so one slow frame (a load, a camera cut) moves nothing */
+   if(rc_budget_ms>0.f&&g>0.&&g<200.){rc_gpu_ema=rc_gpu_ema>0.f?rc_gpu_ema+.03f*((float)g-rc_gpu_ema):(float)g;float q=rc_look.quality>0.f?rc_look.quality:1.f;
+    if(rc_gpu_ema>rc_budget_ms)q-=.01f;else if(rc_gpu_ema<.75f*rc_budget_ms)q+=.005f;rc_look.quality=q<.4f?.4f:q>1.f?1.f:q;}}}
+ if(rc_budget_ms>0.f&&rc_frames%600==0)mxdirt_content_note("quality=%.2f gpu_avg_ms=%.2f budget_ms=%.1f",(double)(rc_look.quality>0.f?rc_look.quality:1.f),(double)rc_gpu_ema,(double)rc_budget_ms);
  if(rc_frames<=8||rc_frames%120==0){
   int fbo=0,samples=0,skip=0,vw=0,vh=0;mxdirt_gl_target(rc_gl,&fbo,&samples,&skip);mxdirt_gl_gpu(rc_gl,NULL,&vw,&vh);
   mxdirt_content_note("camera_jumps=%u dirt frame=%llu generation=%llu serial=%llu soft=%d sim_state=%d sim_steps=%llu result=%d stage=%u reads=%u read_bytes=%u changed=%u recentres=%llu identity_ms=%.3f dirt_ms=%.3f dirt_max_ms=%.3f content_ms=%.3f fbo=%d samples=%d skip=%d gap_max_ms=%.1f gap20=%u gap33=%u gpu_ms=%.3f gpu_max_ms=%.3f gpu_n=%u cam=%.0f,%.0f vp=%dx%d worst_update_ms=%.3f worst_state_ms=%.3f worst_gl_ms=%.3f",
@@ -275,4 +282,5 @@ void mxdirt_content_lifecycle(uint32_t event,uint64_t generation){
 end:SetLastError(error);
 }
 /* fork: last GPU ms of the pass and frames drawn, for the core plugin's menu */
+void mxdirt_content_renderer(char *out,size_t cap){if(out&&cap)snprintf(out,cap,"%s",rc_renderer);}
 void mxdirt_content_stats(double out[2]){out[0]=rc_gpu_last;out[1]=(double)rc_frames;}

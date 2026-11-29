@@ -33,4 +33,5 @@ void mxdirt_content_lifecycle(uint32_t event,uint64_t generation);
 void mxdirt_content_note(const char *fmt,...);
 /* fork: [0] GPU ms of the last measured pass, [1] frames drawn this track */
 void mxdirt_content_stats(double out[2]);
+void mxdirt_content_renderer(char *out,size_t cap); /* fork: GL_RENDERER ("" before the first GL frame) */
 #endif

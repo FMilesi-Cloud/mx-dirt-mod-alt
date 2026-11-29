@@ -1,5 +1,7 @@
 #ifndef MXB_PUBLICATION_HOOKS_H
 #define MXB_PUBLICATION_HOOKS_H
+#include "mxdirt_sigscan.h"
+size_t mxb_publication_sigs(MxSig *out); /* fork: the signatures checked here (sigscan log) */
 /* Source-only native boundary adapter. No code patch, pointer-slot install,
    process discovery or game launch. Installation/removal requires externally
    established quiescence and pinned lifetime. ALL active calls use one owner. */

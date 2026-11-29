@@ -3,7 +3,7 @@
 #include "mxdirt_dirt.h"
 #include "mxdirt_camera.h"
 typedef struct MxDirtGl MxDirtGl;
-typedef struct {float strength,base_loose,fade_start,fade_end,relief,lift;int surface;} MxDirtLook; /* relief: depth shading 0..2 (0 = off); lift: untouched soft layer height 0..1; surface: [soil] surface 0..4 */
+typedef struct {float strength,base_loose,fade_start,fade_end,relief,lift;int surface;float quality;} MxDirtLook; /* quality (fork, adaptive): .3..1, 0 = 1; relief: depth shading 0..2 (0 = off); lift: untouched soft layer height 0..1; surface: [soil] surface 0..4 */
 /* Dirt Material GL owner. GL 4.x compatibility context only, bound to the
    creating context/thread; generation fixed until destroy. Private objects:
    one static (MXDIRT_CELLS+1)^2 grid mesh (VBO+IBO+VAO), RG16 window heights, RGBA8

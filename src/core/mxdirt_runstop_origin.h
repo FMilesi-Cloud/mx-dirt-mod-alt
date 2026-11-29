@@ -29,7 +29,7 @@ static inline int mxb_runstop_pause_origin(MxbRunStopRead read,void *context,
     if(!read||!r||!r->image_base||r->image_bytes<0x9e4924||
        r->image_bytes>UINT64_MAX-r->image_base||!r->verified_executable_sha256)return MXB_RUNSTOP_INVALID;
     if(strcmp(r->verified_executable_sha256,
-       "fdde0154af35ea3d6783e67410e68047f057a6375987b394ed43ffdc06e05d5f"))return MXB_RUNSTOP_BUILD;
+       "60703156d21525938f2f11d49f325954bb024ceda01d3864eb1ae888c64cfa0d"))return MXB_RUNSTOP_BUILD;
     uint64_t slot=r->return_slot;
     if(!slot||(slot&7)||!r->stack_low||r->stack_low>=r->stack_high||
        slot<r->stack_low||slot>=r->stack_high||r->stack_high-slot<0x30c)return MXB_RUNSTOP_STACK;

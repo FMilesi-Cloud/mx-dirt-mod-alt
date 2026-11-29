@@ -63,15 +63,15 @@ typedef struct {
  LONGLONG qpc;double solver_ms;float dt,force,center[2][3],velocity[2][3],omega[2];
  size_t sampled,changed,clipped;
 } RaRecord;
-static const char ra_exe_sha[]="fdde0154af35ea3d6783e67410e68047f057a6375987b394ed43ffdc06e05d5f";
+static const char ra_exe_sha[]="60703156d21525938f2f11d49f325954bb024ceda01d3864eb1ae888c64cfa0d";
 static const unsigned char ra_wheel_call[]={0xe8,0xef,0xb8,0xff,0xff};
 static const unsigned char ra_wheel_entry[]={0xf3,0x0f,0x11,0x54,0x24,0x18,0x4c,0x8b,0xdc,0x49,0x89,0x4b,0x08,0x56,0x57,0x41,0x55,0x48,0x81,0xec,0x70,0x03,0,0};
 /* Client/host track-close calls and FNV-1a hashes of their targets. */
-static const unsigned char ra_close_calls[2][5]={{0xe8,0x91,0xcf,0x17,0},{0xe8,0x71,0x7c,0x17,0}};
+static const unsigned char ra_close_calls[2][5]={{0xe8,0xd1,0xcf,0x17,0x00},{0xe8,0xb1,0x7c,0x17,0x00}};
 static const unsigned ra_close_sites[2]={0x12704a,0x126b6a};
-static const unsigned ra_close_targets[2]={0x2a3fe0,0x29e7e0};
+static const unsigned ra_close_targets[2]={0x2a4020,0x29e820};
 static const unsigned ra_close_lengths[2]={156,520};
-static const uint64_t ra_close_hashes[2]={UINT64_C(0xeeb30b3c22c4a5a8),UINT64_C(0x7ed2fafd0ff15f0c)};
+static const uint64_t ra_close_hashes[2]={UINT64_C(0xb4974c8bbefe35e8),UINT64_C(0xdc5406c9f81c1d30)};
 static unsigned char *ra_image;static uint64_t ra_image_size;
 static RaWheelFn ra_original_wheel;static RaOuterFn ra_original_outer;
 static RaCloseFn ra_original_close[2];static RaHook ra_hooks[4];static MxbFrameCallsitePlan ra_plan;
@@ -84,7 +84,7 @@ static unsigned ra_bumps_percent=100,ra_rolling_bumps_percent=60;
 static unsigned ra_hardness_percent=100,ra_breakdown_percent=100,ra_drying_percent=100,ra_sweep_percent=100;
 static unsigned ra_extra_riders=0,ra_live_gate=1,ra_live_wear=0;
 /* [terrain]: how worn tiles are handed to the game (see mxb_publication_hooks_pacing) */
-static unsigned ra_batch_tiles=4,ra_send_interval=0,ra_bulk_tiles=32,ra_host_mismatch=4096;
+static unsigned ra_batch_tiles=4,ra_send_interval=0,ra_bulk_tiles=32,ra_host_mismatch=4096; /* fork: a stable patch of up to this many cells (0 = off) */
 /* [soil] surface: 0 the track's own surfaces, 1 loam, 2 hardpack, 3 sand, 4 mud (see ra_sim_material, ra_eff) */
 static unsigned ra_surface=0;
 /* Online wear (EXPERIMENTAL, [online] online_wear=1): active in online race events too, and the other riders wear the track
@@ -967,11 +967,11 @@ static int ra_install(const char *verified_hash) {
  for(int j=0;j<4;j++)if(ra_hooks[j].owned)return 0;
  unsigned char call[5],entry[sizeof(ra_wheel_entry)];
  if(mxb_frame_callsite_plan(ra_read,NULL,(uint64_t)(uintptr_t)ra_image,ra_image_size,verified_hash,&ra_plan)!=MXB_FRAME_OK||
-    !ra_read(NULL,(uint64_t)(uintptr_t)ra_image+0x1a775c,call,5)||memcmp(call,ra_wheel_call,5)||
-    !ra_read(NULL,(uint64_t)(uintptr_t)ra_image+0x1a3050,entry,sizeof(entry))||memcmp(entry,ra_wheel_entry,sizeof(entry))||
+    !ra_read(NULL,(uint64_t)(uintptr_t)ra_image+0x1a779c,call,5)||memcmp(call,ra_wheel_call,5)||
+    !ra_read(NULL,(uint64_t)(uintptr_t)ra_image+0x1a3090,entry,sizeof(entry))||memcmp(entry,ra_wheel_entry,sizeof(entry))||
     !ra_close_signature(0)||!ra_close_signature(1))return 0;
- ra_original_wheel=(RaWheelFn)(ra_image+0x1a3050);ra_original_outer=(RaOuterFn)(ra_image+0x2a9e10);
- if(!ra_hook_plan(&ra_hooks[0],ra_image+0x1a775c,ra_wheel_call,(uintptr_t)ra_wheel)||
+ ra_original_wheel=(RaWheelFn)(ra_image+0x1a3090);ra_original_outer=(RaOuterFn)(ra_image+0x2a9e50);
+ if(!ra_hook_plan(&ra_hooks[0],ra_image+0x1a779c,ra_wheel_call,(uintptr_t)ra_wheel)||
     !ra_hook_plan(&ra_hooks[1],ra_image+0x135d40,ra_plan.original_call,(uintptr_t)ra_outer)||
     !ra_hook_plan(&ra_hooks[2],ra_image+ra_close_sites[0],ra_close_calls[0],(uintptr_t)ra_client_close)||
     !ra_hook_plan(&ra_hooks[3],ra_image+ra_close_sites[1],ra_close_calls[1],(uintptr_t)ra_host_close))return 0;
@@ -1180,12 +1180,21 @@ static void ra_settings_live(void){
  if(ra_log){fprintf(ra_log,"{\"kind\":\"live_settings\",\"read\":%d,\"session\":%d,\"applied_now\":%d,\"dirt_sim_depth_percent\":%u,\"dirt_sim_firmness_percent\":%u,\"dirt_sim_moisture_percent\":%u,\"braking_bumps_percent\":%u,\"rolling_bumps_percent\":%u,\"live_wear_percent\":%u,\"live_gate_lines\":%u,\"prewear_riders\":%u,\"soft_layer_mm\":%u,\"surface\":%u}\n",
   ok,ra_session?1:0,applied,ra_dirt_sim_depth,ra_dirt_sim_firmness,ra_dirt_sim_moisture,ra_bumps_percent,ra_rolling_bumps_percent,ra_live_wear,ra_live_gate,ra_prewear_riders,ra_soft_mm,ra_surface);fflush(ra_log);}
 }
+/* fork: every signature the core checks at a fixed RVA, looked for anywhere in the image (log only) */
+static void ra_sigscan(FILE *f){MxSig t[16];size_t k=0;
+ t[k++]=(MxSig){"wheel_entry",0x1a3090,ra_wheel_entry,sizeof(ra_wheel_entry)};
+ t[k++]=(MxSig){"pace_client",mxb_pace_site[0],mxb_pace_sig[0],21};t[k++]=(MxSig){"pace_host",mxb_pace_site[1],mxb_pace_sig[1],21};
+ t[k++]=(MxSig){"pace_dirty",0x1bc180,mxb_pace_dirty_sig,sizeof(mxb_pace_dirty_sig)};
+ k+=mxdirt_patches_sigs(t+k);k+=mxb_publication_sigs(t+k);k+=mxb_frame_sigs(t+k);
+ LARGE_INTEGER a,b,q;QueryPerformanceCounter(&a);mxs_log(f,"mx_dirt",ra_image,(size_t)ra_image_size,t,k);QueryPerformanceCounter(&b);QueryPerformanceFrequency(&q);
+ fprintf(f,"{\"kind\":\"signature_scan_ms\",\"ms\":%.1f}\n",(double)(b.QuadPart-a.QuadPart)*1000./(double)q.QuadPart);fflush(f);}
 API int Startup(char *savepath) {
  ra_owner=GetCurrentThreadId();
  if(savepath&&savepath[0]){size_t n=strlen(savepath);if(n+2<sizeof(ra_save_dir)){memcpy(ra_save_dir,savepath,n+1);if(savepath[n-1]!='\\'&&savepath[n-1]!='/'){ra_save_dir[n]='\\';ra_save_dir[n+1]=0;}}}
  ra_image=(unsigned char *)GetModuleHandleW(NULL);
  char path[MAX_PATH],logpath[MAX_PATH];
- DWORD n=GetModuleFileNameA(NULL,path,MAX_PATH);if(!n||n>=MAX_PATH||!ra_hash_file(path,ra_verified_hash)||strcmp(ra_verified_hash,ra_exe_sha))return -1;
+ DWORD n=GetModuleFileNameA(NULL,path,MAX_PATH);if(!n||n>=MAX_PATH||!ra_hash_file(path,ra_verified_hash))return -1;
+ const int build_ok=!strcmp(ra_verified_hash,ra_exe_sha);
  IMAGE_DOS_HEADER dos;IMAGE_NT_HEADERS64 pe;
  if(!ra_read(NULL,(uint64_t)(uintptr_t)ra_image,&dos,sizeof(dos))||dos.e_magic!=IMAGE_DOS_SIGNATURE||dos.e_lfanew<0||
     !ra_read(NULL,(uint64_t)(uintptr_t)ra_image+(uint32_t)dos.e_lfanew,&pe,sizeof(pe))||pe.Signature!=IMAGE_NT_SIGNATURE||pe.OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR64_MAGIC)return -1;
@@ -1193,6 +1202,19 @@ API int Startup(char *savepath) {
  char *slash=strrchr(path,'\\');if(!slash)return -1;slash[1]=0;
  if(snprintf(ra_ini,sizeof(ra_ini),"%splugins\\mx_dirt.ini",path)>=(int)sizeof(ra_ini)||
     snprintf(logpath,sizeof(logpath),"%splugins\\mx_dirt.jsonl",path)>=(int)sizeof(logpath))return -1;
+ if(!build_ok){ /* fork: another game build - the mod stays off; the log says so and where its signatures are now */
+  FILE *f=GetPrivateProfileIntA("active","enabled",1,ra_ini)==1?fopen(logpath,"w"):NULL;
+  if(f){fprintf(f,"{\"active\":false,\"kind\":\"startup\",\"plugin\":\"mx_dirt\",\"exe_hash_mismatch\":true,\"exe_sha256\":\"%s\",\"supported_sha256\":\"%s\"}\n",ra_verified_hash,ra_exe_sha);ra_sigscan(f);fclose(f);}
+  /* fork: once per unknown build, its decrypted code (headers, .text, .rdata and the start of .data: the first 4 MB of
+     the image) for porting - the file on disk is encrypted (Steam DRM). An unreadable page is written as zeros. */
+  char dump[MAX_PATH];
+  if(f&&snprintf(dump,sizeof(dump),"%splugins\\mx_dirt_dump_%.8s.bin",path,ra_verified_hash)<(int)sizeof(dump)&&GetFileAttributesA(dump)==INVALID_FILE_ATTRIBUTES){
+   FILE *d=fopen(dump,"wb");static unsigned char page[4096];const size_t cap=ra_image_size<0x400000?(size_t)ra_image_size:0x400000;
+   for(size_t o=0;d&&o<cap;o+=sizeof(page)){MEMORY_BASIC_INFORMATION mb;
+    const int ok=VirtualQuery(ra_image+o,&mb,sizeof(mb))&&mb.State==MEM_COMMIT&&!(mb.Protect&(PAGE_NOACCESS|PAGE_GUARD));
+    if(ok)memcpy(page,ra_image+o,sizeof(page));else memset(page,0,sizeof(page));fwrite(page,1,sizeof(page),d);}
+   if(d)fclose(d);}
+  return -1;}
  ra_enabled=GetPrivateProfileIntA("active","enabled",1,ra_ini)==1;
  if(!ra_enabled)return -1;
  if(!ra_settings_load())return -1;ra_ini_changed(); /* remembers the file time: later changes are picked up live */
@@ -1202,6 +1224,7 @@ API int Startup(char *savepath) {
  LARGE_INTEGER frequency;QueryPerformanceFrequency(&frequency);
  fprintf(ra_log,"{\"active\":true,\"kind\":\"startup\",\"plugin\":\"mx_dirt\",\"schema\":1,\"qpc_frequency\":%lld,\"exe_sha256\":\"%s\",\"load_tau_s\":%.3g,\"height_response\":%.3g}\n",
   frequency.QuadPart,ra_verified_hash,(double)MXDIRT_LOAD_TAU_S,(double)RA_HEIGHT_RESPONSE);
+ ra_sigscan(ra_log);
  fprintf(ra_log,"{\"kind\":\"config\",\"dirt_sim_depth_percent\":%u,\"dirt_sim_firmness_percent\":%u,\"dirt_sim_moisture_percent\":%u,\"braking_bumps_percent\":%u,\"rolling_bumps_percent\":%u,\"packed_hardness_percent\":%u,\"breakdown_percent\":%u,\"drying_percent\":%u,\"sweep_percent\":%u,\"sharp_ruts\":%u,\"rut_capture_percent\":%u,\"wall_cohesion_percent\":%u,\"roost_clods_percent\":%u,\"prewear_riders\":%u,\"prewear_spread_cm\":%u,\"prewear_clip_cm\":%u,\"prewear_fresh_only\":%u,\"soft_layer_mm\":%u,\"extra_riders\":%u,\"live_gate_lines\":%u,\"live_wear_percent\":%u,\"ghost_riders\":%u,\"record_ghosts\":%u,\"follow_game_deformation\":%u,\"game_deformation_reference_percent\":%u,\"sand_tracks\":\"%s\",\"dump_terrain\":%u,\"online_wear\":%u}\n",
   ra_dirt_sim_depth,ra_dirt_sim_firmness,ra_dirt_sim_moisture,ra_bumps_percent,ra_rolling_bumps_percent,ra_hardness_percent,ra_breakdown_percent,ra_drying_percent,ra_sweep_percent,ra_sharp_ruts,ra_capture_percent,ra_cohesion_percent,ra_clods_percent,
   ra_prewear_riders,ra_prewear_spread_cm,ra_prewear_clip_cm,ra_prewear_fresh_only,ra_soft_mm,ra_extra_riders,ra_live_gate,ra_live_wear,ra_ghost_riders,ra_record_ghosts,ra_follow_game_deformation,ra_game_deformation_reference,

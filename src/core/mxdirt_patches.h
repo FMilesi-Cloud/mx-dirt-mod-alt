@@ -1,5 +1,7 @@
 #ifndef MXDIRT_PATCHES_H
 #define MXDIRT_PATCHES_H
+#include "mxdirt_sigscan.h"
+size_t mxdirt_patches_sigs(MxSig *out); /* fork: the signatures checked here (sigscan log) */
 /* Two small MX Bikes engine fixes the dirt publication relies on (mxbikes.exe,
    the one supported build):
    - exe+1f61e6, inside the deformation add (entry exe+1f60c0): a signed,

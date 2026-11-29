@@ -1,4 +1,4 @@
-fdde0154af35ea3d6783e67410e68047f057a6375987b394ed43ffdc06e05d5f  mxbikes.exe (Steam build 26852311, update of 2026-11-23)
+60703156d21525938f2f11d49f325954bb024ceda01d3864eb1ae888c64cfa0d  mxbikes.exe (Steam build 26980871, update of 2026-11-28)
 
 The mod patches and reads fixed places in this exact mxbikes.exe. With any other
 version it stays inactive and the game runs normally until a new release supports it.

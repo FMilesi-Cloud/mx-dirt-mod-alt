@@ -111,6 +111,7 @@ static int menu_typing;static char menu_name[25];
 static int menu_confirm_row=-1;static DWORD menu_confirm_tick,menu_hold_tick,menu_flush_tick,menu_oh_tick,menu_stat_tick;
 static char menu_flash[96];static DWORD menu_flash_tick;
 static unsigned char menu_down[256];
+static char menu_gpu_name[128];static int menu_gpu_integrated;
 static double menu_gpu,menu_frames_seen;static int menu_render_state=-2,menu_render_drawing;
 static float menu_oh_wet=-1.f;
 static MenuQuad menu_quads[8];static MenuString menu_strings[96];
@@ -319,6 +320,11 @@ static void menu_status(void){
  StatsFn fn=r?(StatsFn)(uintptr_t)GetProcAddress(r,"MxDirtRenderStats"):NULL;double st[3];
  if(fn&&fn(st)){menu_gpu=st[0];menu_render_drawing=st[1]>menu_frames_seen;menu_frames_seen=st[1];menu_render_state=(int)st[2];}
  else menu_render_state=-2;
+ /* fork: the GPU the game draws on; a laptop's integrated one (Radeon 740M and the like) is warned about */
+ typedef int (*GpuFn)(char*,int);GpuFn gf=r?(GpuFn)(uintptr_t)GetProcAddress(r,"MxDirtRenderGpu"):NULL;char gpu[128];
+ if(gf&&gf(gpu,(int)sizeof(gpu))&&strcmp(gpu,menu_gpu_name)){snprintf(menu_gpu_name,sizeof(menu_gpu_name),"%s",gpu);
+  menu_gpu_integrated=strstr(gpu,"740M")||strstr(gpu,"760M")||strstr(gpu,"780M")||strstr(gpu,"Radeon(TM) Graphics")||strstr(gpu,"Radeon Graphics")||strstr(gpu,"Intel");
+  if(ra_log){fprintf(ra_log,"{\"kind\":\"gpu\",\"renderer\":\"%s\",\"integrated\":%d}\n",menu_gpu_name,menu_gpu_integrated);fflush(ra_log);}}
 }
 static void menu_draw(int hover){
  const unsigned long WHITE=0xFFFFFFFFul,GREY=0xFFB4B4B4ul,ACCENT=0xFF40C8FFul,BAD=0xFF4040FFul,GOOD=0xFF60E060ul;
@@ -330,6 +336,7 @@ static void menu_draw(int hover){
   const char *rnd=menu_render_state==-2?TR("render ausente","no render"):menu_render_state==-1?TR("render BLOQUEADO por otro plugin","render BLOCKED by another plugin"):menu_render_drawing?TR("render dibujando","render drawing"):TR("render en pausa","render paused");
   MenuString *s=menu_text(MX1-.008f,MY0+.004f,2,(ra_fatal||menu_render_state==-1)?BAD:GREY);
   snprintf(s->text,100,"%s | %s | GPU %.2f ms | CPU %.2f ms",core,rnd,menu_gpu,ra_last_solver_ms);}
+ if(menu_gpu_integrated)snprintf(menu_text(MX0+.008f,MY0-MROW*1.1f,0,BAD)->text,100,TR("GPU integrada (%.28s): usa la dedicada - Windows > Pantalla > Graficos","Integrated GPU (%.28s): use the dedicated one - Windows > Display > Graphics"),menu_gpu_name);
  if(ra_fatal)snprintf(menu_text(MX0+.008f,MY0+MROW*1.05f,0,BAD)->text,100,TR("Codigo %d - mira plugins\\mx_dirt.jsonl (first_fatal)","Code %d - see plugins\\mx_dirt.jsonl (first_fatal)"),ra_first_fault.reason);
  else{const char *src=menu_game_wet>0.f&&menu_oh_track>0.f?TR("juego + Overhaul","game + Overhaul"):menu_game_wet>0.f?TR("clima del juego","game weather"):menu_oh_track>0.f?"Overhaul":TR("ninguna","none");
   char g[16],o[16],m[16];

@@ -4,10 +4,10 @@
 #include <string.h>
 #include "mxdirt_patches.h"
 
-#define ADD_SITE 0x1f6426u
-#define MATERIAL_SITE 0x1f21a5u
-#define REPLACE_ENTRY 0x1f6160u
-#define ADD_ENTRY 0x1f6300u
+#define ADD_SITE 0x1f6466u
+#define MATERIAL_SITE 0x1f21e5u
+#define REPLACE_ENTRY 0x1f61a0u
+#define ADD_ENTRY 0x1f6340u
 
 /* Original deformation add: clamps to INT32_MAX only (positive overflow). */
 static const unsigned char old_add[]={0xb8,0xff,0xff,0xff,0x7f,0x2b,0xc2,0x44,0x3b,0xc8,0x7e,0x08,0xc7,0x01,0xff,0xff,0xff,0x7f,0xeb,0x06,0x41,0x8d,0x04,0x11,0x89,0x01};
@@ -116,3 +116,6 @@ void mxdirt_patches_remove(void){
     if((owned_sites&1u)&&!same((uintptr_t)exe+ADD_SITE,new_add,sizeof(new_add)))owned_sites&=~1u;
     if((owned_sites&2u)&&!same((uintptr_t)exe+MATERIAL_SITE,material_jump,sizeof(material_jump)))owned_sites&=~2u;
 }
+size_t mxdirt_patches_sigs(MxSig *o){
+    o[0]=(MxSig){"terrain_add_merge",ADD_SITE,old_add,sizeof(old_add)};o[1]=(MxSig){"material_lookup",MATERIAL_SITE,old_material,sizeof(old_material)};
+    o[2]=(MxSig){"terrain_replace_entry",REPLACE_ENTRY,replace_entry,sizeof(replace_entry)};o[3]=(MxSig){"terrain_add_entry",ADD_ENTRY,add_entry,sizeof(add_entry)};return 4;}

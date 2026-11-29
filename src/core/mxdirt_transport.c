@@ -18,7 +18,7 @@ struct MxdirtTransport {
  MxbTransportTiming timing;
 };
 static MxdirtTransport *volatile transport_bound;
-static const char transport_sha[]="fdde0154af35ea3d6783e67410e68047f057a6375987b394ed43ffdc06e05d5f";
+static const char transport_sha[]="60703156d21525938f2f11d49f325954bb024ceda01d3864eb1ae888c64cfa0d";
 static LONG atomic_read(volatile LONG *v){return InterlockedCompareExchange(v,0,0);}
 static LONGLONG ticks(void){LARGE_INTEGER q;QueryPerformanceCounter(&q);return q.QuadPart;}
 static double ticks_ms(LONGLONG d){static LONGLONG f;if(!f){LARGE_INTEGER q;QueryPerformanceFrequency(&q);f=q.QuadPart>0?q.QuadPart:1;}return 1000.*(double)d/(double)f;}
@@ -101,7 +101,7 @@ static int clean_binding_report(MxdirtTransport *t,MxbTransportCreateReport *r){
   const void *source=(void*)mxb_pace_ptr(record),*last=(void*)mxb_pace_ptr(record+0x28);
   unsigned cb=side?0x58:0x48,fo=side?0x7b0:0x7d0;
   uintptr_t fn=mxb_pace_ptr(record+cb);
-  if(fn!=(uintptr_t)(t->installed?(void*)t->context.wrapper[side]:(void*)(t->c.exe+0x1bc140)))return create_reject(r,"dirty_callback",side);
+  if(fn!=(uintptr_t)(t->installed?(void*)t->context.wrapper[side]:(void*)(t->c.exe+0x1bc180)))return create_reject(r,"dirty_callback",side);
   if(!mxb_pace_span(&t->context,last,t->cells*4,0))return create_reject(r,"stream_last_span",side);
   /* The client sends increments; the host sends full DFM. A stopped, fully
      converged nonzero DFM is a valid initial surface, not unfinished work. */
@@ -109,24 +109,31 @@ static int clean_binding_report(MxdirtTransport *t,MxbTransportCreateReport *r){
      same 364 cells on every try), so the native stream never converges - the game's own digging does not work there
      either. Up to host_mismatch_cells such cells are tolerated: the published surface is taken as the start, and the
      host's resend of those tiles is adopted like any other native writer's (adopt_foreign). */
+  /* Only a STABLE patch is tolerated (the same count and first cell as the previous try): a terrain still streaming
+     in is never taken half way. The host's own heights there follow its own DFM (checked below). */
+  int tolerant=0;
   if(side&&memcmp(source,t->published,t->cells*4)){
+   static size_t prev_diff,prev_first;
    const int32_t *s=(const int32_t*)source;size_t diff=0,first=(size_t)-1;int32_t smin=INT32_MAX,smax=INT32_MIN,pmin=INT32_MAX,pmax=INT32_MIN;
    for(size_t k=0;k<t->cells;k++){const int32_t a=s[k],b=t->published[k];
     if(a<smin)smin=a;if(a>smax)smax=a;if(b<pmin)pmin=b;if(b>pmax)pmax=b;if(a!=b){if(!diff)first=k;diff++;}}
    if(r){r->diff_cells=diff;r->first_diff=first;r->src_min=smin;r->src_max=smax;r->pub_min=pmin;r->pub_max=pmax;}
-   if(diff>t->c.host_mismatch_cells){diag_count(source,t->published,t->cells);return create_reject(r,"host_source_mismatch",side);}
-   if(r)r->tolerated=1;}
+   const int stable=diff==prev_diff&&first==prev_first;prev_diff=diff;prev_first=first;
+   if(diff>t->c.host_mismatch_cells||!stable){diag_count(source,t->published,t->cells);return create_reject(r,"host_source_mismatch",side);}
+   tolerant=1;if(r)r->tolerated=1;}
   if(!side&&!all_zero(source,t->cells*4))return create_reject(r,"pending_not_zero",side);
   /* fork: the same tolerance for the host stream's last sent DFM (Linkoping: it holds the same differing patch) */
   if(memcmp(last,t->published,t->cells*4)){size_t diff=0;const int32_t *l=(const int32_t*)last;
    for(size_t k=0;k<t->cells;k++)diff+=l[k]!=t->published[k];
-   if(!side||diff>t->c.host_mismatch_cells){diag_count(last,t->published,t->cells);return create_reject(r,"stream_last_mismatch",side);}
+   if(!side||!tolerant||diff>t->c.host_mismatch_cells){diag_count(last,t->published,t->cells);return create_reject(r,"stream_last_mismatch",side);}
    if(r)r->tolerated=2;}
   const int16_t *peer_base=(const int16_t*)mxb_pace_ptr(grid+0x748),*peer_height=(const int16_t*)mxb_pace_ptr(grid+0x750);
   if(!mxb_pace_span(&t->context,peer_base,t->cells*2,0)||!mxb_pace_span(&t->context,peer_height,t->cells*2,0))return create_reject(r,"peer_height_spans",side);
   if(memcmp(peer_base,t->base,t->cells*2))return create_reject(r,"peer_base_mismatch",side);
   for(size_t k=0;k<t->cells;k++){
    int32_t expected=(int32_t)peer_base[k]-(t->published[k]>>16);
+   /* fork: in a tolerated cell the host's height follows its own DFM */
+   if(tolerant&&peer_height[k]!=expected&&((const int32_t*)source)[k]!=t->published[k])expected=(int32_t)peer_base[k]-(((const int32_t*)source)[k]>>16);
    if(expected<INT16_MIN||expected>INT16_MAX||peer_height[k]!=expected)return create_reject(r,"height_dfm_mismatch",side);
   }
   if(!all_zero((void*)mxb_pace_ptr(grid+fo),t->tiles))return create_reject(r,"dirty_flags_not_zero",side);
@@ -158,12 +165,12 @@ MxdirtTransport *mxb_transport_create_report(const MxbTransportConfig *c,const M
  create_reject(r,"publisher_plan",-1);if(!mxb_publication_call_plan(&t->context,(uintptr_t)c->near_code,&t->publisher_plan))goto bad;
  create_reject(r,"receive_plan",-1);if(!mxb_publication_receive_plan(&t->context,(uintptr_t)c->near_code+128,&t->receive_plan))goto bad;
  create_reject(r,"excavation_plan",-1);
- if(!mxb_pace_span(&t->context,c->exe+0x1a4e2f,5,0)||!mxb_pace_span(&t->context,c->exe+0x1bbda0,12,0)||
-  !mxb_excavation_call_plan((uintptr_t)c->exe,(uintptr_t)c->near_code+256,1,c->exe+0x1a4e2f,c->exe+0x1bbda0,&t->excavation_plan))goto bad;
+ if(!mxb_pace_span(&t->context,c->exe+0x1a4e6f,5,0)||!mxb_pace_span(&t->context,c->exe+0x1bbde0,12,0)||
+  !mxb_excavation_call_plan((uintptr_t)c->exe,(uintptr_t)c->near_code+256,1,c->exe+0x1a4e6f,c->exe+0x1bbde0,&t->excavation_plan))goto bad;
  for(int side=0;side<2;side++){create_reject(r,"pacing_plan",side);if(!mxb_pace_build(&t->context,side,(uintptr_t)c->near_code+384+128*side,&t->pacing_plan[side]))goto bad;}
  t->original_publisher=c->fixture_publisher?c->fixture_publisher:(MxbNativePublisher)t->publisher_plan.original_target;
  t->original_replace=c->fixture_replace?c->fixture_replace:(MxbNativeReplace)t->receive_plan.original_target;
- t->original_dirty=c->fixture_dirty?c->fixture_dirty:(MxbPacingDirty)(c->exe+0x1bc140);
+ t->original_dirty=c->fixture_dirty?c->fixture_dirty:(MxbPacingDirty)(c->exe+0x1bc180);
  create_reject(r,"excavation_gate",-1);if(!mxb_excavation_gate_init(&t->excavation,(uintptr_t)c->exe,f->generation,f->owner_thread,
   c->fixture_excavation?c->fixture_excavation:(MxbNativeExcavation)t->excavation_plan.original_target))goto bad;
  create_reject(r,"publication_ledger",-1);t->ledger=mxb_pub_create_sparse(t->pending.width,t->pending.height,f->generation,t->base,t->published,t->cells,&t->pending,c->target_capacity,c->native_event_capacity,c->max_changed_cells);
@@ -180,7 +187,7 @@ MxdirtTransport *mxb_transport_create_report(const MxbTransportConfig *c,const M
  patch_plan(&t->patches[2],(void*)t->receive_plan.site,t->receive_plan.original,t->receive_plan.patch,5,0);
  patch_plan(&t->patches[3],(void*)t->excavation_plan.site,t->excavation_plan.original,t->excavation_plan.patch,5,0);
  for(int side=0;side<2;side++)patch_plan(&t->patches[4+side],(void*)t->pacing_plan[side].patch_address,t->pacing_plan[side].original,t->pacing_plan[side].patch,6,0);
- for(int side=0;side<2;side++){void *original=c->exe+0x1bc140,*next=(void*)t->context.wrapper[side];
+ for(int side=0;side<2;side++){void *original=c->exe+0x1bc180,*next=(void*)t->context.wrapper[side];
   patch_plan(&t->patches[6+side],c->exe+(side?0xa1e4c8:0x5a2210),&original,&next,8,1);}
  t->phase=MXB_TRANSPORT_PREPARED;record(t,1,1,0,ticks());create_reject(r,"ready",-1);return t;
  bad:if(t->hooks)mxb_publication_hooks_destroy(t->hooks);mxb_pub_destroy(t->ledger);free(t->trace);free(t->zero);free(t);return NULL;

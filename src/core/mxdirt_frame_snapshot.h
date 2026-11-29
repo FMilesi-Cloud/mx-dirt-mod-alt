@@ -1,5 +1,7 @@
 #ifndef MXB_FRAME_SNAPSHOT_H
 #define MXB_FRAME_SNAPSHOT_H
+#include "mxdirt_sigscan.h"
+size_t mxb_frame_sigs(MxSig *out); /* fork: the signatures checked here (sigscan log) */
 #include <stdint.h>
 #include <stddef.h>
 #include "mxdirt_contact.h"

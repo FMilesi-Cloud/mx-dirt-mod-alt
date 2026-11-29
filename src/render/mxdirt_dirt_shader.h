@@ -76,6 +76,7 @@ static const char mxdirt_fragment_body[]=
  "uniform sampler2D heights,background,clods;uniform ivec2 viewport_origin;uniform mat4 view,projection;uniform vec3 texel0;"
  "uniform vec2 spacing,fade,shift;uniform vec4 bounds,ramp;uniform vec3 camera;uniform float height_scale,strength,base_grain,relief,soft_lift;"
  "uniform sampler2D state,state2;uniform int state_on,surface;"
+ "uniform float quality;" /* fork: adaptive quality .4..1 (render [renderer] gpu_budget_ms) */
  "uniform sampler2D soft;uniform int soft_on,soft_mode;uniform vec2 soft_origin;uniform vec4 soft_window;uniform float soft_cell,soft_depth,soft_unit;"
  /* perf: one texel per soft tile slot (64x64, wraps like the window): 0 = no soft texel within one tile
     (soft_tile metres) of any point of this tile was ever touched. There the layer is flat at its rest
@@ -148,9 +149,9 @@ static const char mxdirt_fragment_body[]=
     6-13 m ahead of a chase camera - close enough to watch it appear. */
  "s_vis=smoothstep(.5,10.,se)*(1.-smoothstep(soft_cell*" MXDIRT_STR(MXDIRT_SOFT_FADE_START) ",soft_cell*" MXDIRT_STR(MXDIRT_SOFT_FADE_END) ","
 #if MXDIRT_SOFT_FADE_AREA
-  "pa"
+  "pa/quality"
 #else
-  "px"
+  "px/quality"
 #endif
  "));s_q=sl;"
  "if(s_vis>.01){vec3 Vs=normalize(camera-w);vec2 dv=Vs.xz/max(Vs.y,.2);float so=.6*soft_depth*soft_lift,top=so+min(127.*soft_unit,soft_depth*1.7),bot=so-min(127.*soft_unit,soft_depth*2.);"
@@ -224,16 +225,16 @@ static const char mxdirt_fragment_body[]=
     side pa*pa/px over 5 cm), where it returns the pixel itself anyway. Cutting it by the long side stopped the
     smoothing of packed rut floors at a hard line ~5 m ahead while it was still 2 pixels wide across the rut.
     Nothing uses it on untouched ground without the soft layer. */
- "if(abs(det)>1e-14&&pa*pa<.05*px&&(worked>.003||soft_on!=0)){mat2 Ji=mat2(dpy.y,-dpx.y,-dpy.x,dpx.x)/det;"
+ "if(abs(det)>1e-14&&pa*pa<.05*px*quality&&(worked>.003||soft_on!=0)){mat2 Ji=mat2(dpy.y,-dpx.y,-dpy.x,dpx.x)/det;"
  "for(int i=0;i<6;i++){float a=1.0472*float(i)+.5236;vec2 o=Ji*(vec2(cos(a),sin(a))*.02);float ol=length(o);if(ol>10.)o*=10./ol;"
  "vec3 b=texelFetch(background,clamp(pix+ivec2(round(o)),ivec2(0),vmax),0).rgb;" /* (1.8.0) skip samples that are not this ground (the bike, a post) */
  "float k=1.-smoothstep(.12,.25,max(max(abs(b.r-native.r),abs(b.g-native.g)),abs(b.b-native.b)));blur+=b*k;bw+=k;}}"
  "vec3 albedo=mix(native,blur/bw,worked*(.12+.28*firm));" /* loose dirt keeps its grit, packed lines smooth out */
  /* clods (~4-6 cm) on loose soil, crumbs (~2 cm) on worked soil, soft swell (~20 cm) */
 #if MXDIRT_DETAIL_AREA
- "float f_big=1.-smoothstep(.020,.100,pa),f_mid=1.-smoothstep(.008,.040,pa);"
+ "float f_big=1.-smoothstep(.020,.100,pa/quality),f_mid=1.-smoothstep(.008,.040,pa/quality);"
 #else
- "float f_big=1.-smoothstep(.010,.025,px),f_mid=1.-smoothstep(.004,.010,px);"
+ "float f_big=1.-smoothstep(.010,.025,px/quality),f_mid=1.-smoothstep(.004,.010,px/quality);"
 #endif
  /* fork perf: everything down to the tread is multiplied by `worked` (or by a fade that is 0 there): on soil the
     tyres never touched none of its 13 reads are taken; the detail reads only where the detail is still visible */

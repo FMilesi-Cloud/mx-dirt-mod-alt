@@ -50,7 +50,7 @@ typedef struct {uint32_t event;uint64_t generation;} Lifecycle;
 /* MX Bikes' GL entry-point slots (rva of the stored function pointers) and the
    return addresses of its terrain draws through them (16-bit / 32-bit indices). */
 static const uint32_t slot_rva[3]={0x398f08,0x398f00,0x3216d0};
-static const uint32_t draw_returns[3][2]={{0x2321f5,0x232221},{0x232294,0x2322c0},{0x23230a,0x232323}};
+static const uint32_t draw_returns[3][2]={{0x232235,0x232261},{0x2322d4,0x232300},{0x23234a,0x232363}};
 enum { TERRAIN_RETURN=MXDIRT_TS_TERRAIN_CALL+5, SURFACE_RELAY=0x100 };
 static unsigned char *image_base,*relay_page;static size_t image_size;
 static MxDirtTsCallPlan plan;static unsigned char call_owned,slot_owned[3];static void *slot_original[3];
@@ -351,8 +351,7 @@ static NOINLINE void APIENTRY elements_wrapper(GLenum m,GLsizei n,GLenum t,const
 }
 /* SHA-256 of the one supported mxbikes.exe (SUPPORTED_EXE.txt). */
 static int executable_hash(const wchar_t *path){
- static const unsigned char expected[32]={0xfd,0xde,0x01,0x54,0xaf,0x35,0xea,0x3d,0x67,0x83,0xe6,0x74,0x10,0xe6,0x80,0x47,
-  0xf0,0x57,0xa6,0x37,0x59,0x87,0xb3,0x94,0xed,0x43,0xff,0xdc,0x06,0xe0,0x5d,0x5f};
+ static const unsigned char expected[32]={0x60,0x70,0x31,0x56,0xd2,0x15,0x25,0x93,0x8f,0x2f,0x11,0xd4,0x9f,0x32,0x59,0x54,0xbb,0x02,0x4c,0xed,0xa0,0x1d,0x38,0x64,0xeb,0x1a,0xe8,0x88,0xc6,0x4c,0xfa,0x0d};
  HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
  if(f==INVALID_HANDLE_VALUE)return 0;
  BCRYPT_ALG_HANDLE algorithm=NULL;BCRYPT_HASH_HANDLE hash=NULL;unsigned char result[32];static unsigned char bytes[65536];int ok=0;DWORD got;
@@ -419,6 +418,7 @@ API void EventInit(void *data,int size){
 }
 /* fork: for the core plugin's menu: [0] GPU ms, [1] frames drawn, [2] 1 hooks live, 0 off, -1 another plugin took a hook */
 API int MxDirtRenderStats(double out[3]){if(!out)return 0;mxdirt_content_stats(out);out[2]=atomic(&foreign)?-1.:atomic(&event_allowed)?1.:0.;return 1;}
+API int MxDirtRenderGpu(char *out,int cap){if(!out||cap<=0)return 0;mxdirt_content_renderer(out,(size_t)cap);return out[0]!=0;} /* fork: for the core menu */
 API void RunInit(void *data,int size){
  (void)data;(void)size;DWORD error=GetLastError();if(lifecycle_owner()&&atomic(&event_allowed)){
   InterlockedExchange(&run_initialized,1);notify_lifecycle(MXDIRT_RUN_INIT);}SetLastError(error);

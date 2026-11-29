@@ -53,7 +53,7 @@ int main(int argc,char **argv){const int flat=argc>1&&!strcmp(argv[1],"flat");
     look(sc.modelview,eye,at);perspective(sc.projection,1.3f,(float)W/(float)H,.2f,2000.f);
     glMatrixMode(GL_PROJECTION);glLoadMatrixf(sc.projection);glMatrixMode(GL_MODELVIEW);glLoadMatrixf(sc.modelview);
     {float L[4]={.4f,.8f,.3f,0.f};glLightfv(GL_LIGHT0,GL_POSITION,L);}
-    MxDirtLook lk={1.f,.55f,45.f,70.f,1.f,0.f};MxDirtState state={1,1,st,st2,&sdirty};
+    MxDirtLook lk={1.f,.55f,45.f,70.f,1.f,0.f};lk.quality=argc>2?(float)atof(argv[2]):1.f; /* adaptive quality (bench_gpu worn .4) */MxDirtState state={1,1,st,st2,&sdirty};
     MxDirtGl *g=NULL;if(!mxdirt_gl_create(&g,1)){int a,b,c;mxdirt_gl_last_failure(&a,&b,&c);fprintf(stderr,"create failed stage %d\n",a);return 1;}
     const float gy=(float)base/65535.f*hs;
     #define GROUND(on) do{glClearColor(.4f,.45f,.3f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);if(on){glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);        glColor3f(.5f,.42f,.3f);glBegin(GL_QUADS);glVertex3f(-50.f,gy,-50.f);glVertex3f(-50.f,gy,250.f);glVertex3f(250.f,gy,250.f);glVertex3f(250.f,gy,-50.f);glEnd();glDisable(GL_DEPTH_TEST);}}while(0)
