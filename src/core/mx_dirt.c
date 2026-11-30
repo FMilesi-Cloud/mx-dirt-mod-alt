@@ -82,6 +82,7 @@ static RaGeometry ra_geom;static int ra_geom_valid;
 static unsigned ra_dirt_sim_depth=60,ra_dirt_sim_firmness=55,ra_dirt_sim_moisture=35;
 static unsigned ra_bumps_percent=100,ra_rolling_bumps_percent=60;
 static unsigned ra_hardness_percent=100,ra_breakdown_percent=100,ra_drying_percent=100,ra_sweep_percent=100;
+static unsigned ra_sun_drying=100,ra_sun_flip_z=0; /* fork, plan step 3: sun / shade drying, offline only */
 static unsigned ra_extra_riders=0,ra_live_gate=1,ra_live_wear=0;
 /* [terrain]: how worn tiles are handed to the game (see mxb_publication_hooks_pacing) */
 static unsigned ra_batch_tiles=4,ra_send_interval=0,ra_bulk_tiles=32,ra_host_mismatch=4096; /* fork: a stable patch of up to this many cells (0 = off) */
@@ -145,7 +146,10 @@ static int ra_read(void *,uint64_t,void *,size_t);
 /* fork: the six 4-byte fields between the deformation scale and the track conditions follow the order of the
    testing settings in profile.ini (weather_realistic, weather_conditions, temperature, wind_direction,
    wind_speed). Inferred, not proven: logged raw at every track load ("game_weather") until confirmed. */
-#define RA_GAME_WEATHER_RVA 0xe55c04u
+/* fork, 2026-11-29 (weather_raw, two loads): the weather is the dword at +0x14 from the deformation scale -
+   0 clear, 2 rain; +0x18 track conditions 0 -> 1.0 wet; +0x20 / +0x24 moved with the wind (direction / speed,
+   order not proven); +0x1c 20 -> 24 unexplained. The field at 0xe55c04 never changed. */
+#define RA_GAME_WEATHER_RVA 0xe55c10u
 static int ra_game_weather(int *weather,float *track){
  int w=-1;float t=-1.f;
  if(!ra_image||RA_GAME_TRACK_CONDITIONS_RVA+4>ra_image_size)return 0;
@@ -350,9 +354,9 @@ static void ra_flush(void) {
   fprintf(ra_log,"]}\n");}}
  {uint64_t steps=0,bf[4]={0,0,0,0};float ref=0.f;if(ra_session&&mxdirt_session_boot_stats(ra_session,&steps,&ref,bf))
   {MxdirtPhaseStats q;if(ra_session&&mxdirt_session_phase_stats(ra_session,&q,1))
-   fprintf(ra_log,"{\"active\":true,\"kind\":\"phases\",\"bare_base_cells\":%llu,\"crust_cells\":%llu,\"crust_breaks\":%llu,\"puddle_cells\":%llu,\"water_moves\":%llu,\"eroded_m3\":%.4f,\"rain\":%.2f,\"weather_sweep_s\":%.1f,\"weather_visits\":%llu,\"whoop_frames\":%llu,\"lap_line_points\":%u,\"crew_job\":%d,\"crew_m\":%.0f,\"crew_runs\":%llu,\"lips_realistic\":%u}\n",
+   fprintf(ra_log,"{\"active\":true,\"kind\":\"phases\",\"bare_base_cells\":%llu,\"crust_cells\":%llu,\"crust_breaks\":%llu,\"puddle_cells\":%llu,\"water_moves\":%llu,\"eroded_m3\":%.4f,\"rain\":%.2f,\"weather_sweep_s\":%.1f,\"weather_visits\":%llu,\"sun_cells\":%llu,\"shade_cells\":%llu,\"moist_shade_pct\":%.2f,\"moist_open_pct\":%.2f,\"moist_sunface_pct\":%.2f,\"whoop_frames\":%llu,\"lap_line_points\":%u,\"crew_job\":%d,\"crew_m\":%.0f,\"crew_runs\":%llu,\"lips_realistic\":%u}\n",
     (unsigned long long)q.exposed_cells,(unsigned long long)q.crust_cells,(unsigned long long)q.crust_breaks,(unsigned long long)q.puddle_cells,(unsigned long long)q.water_moves,q.eroded_m3,(double)q.rain,(double)q.sweep_s,
-    (unsigned long long)q.weather_visits,(unsigned long long)q.whoop_frames,q.path_points,q.job,(double)q.job_m,(unsigned long long)q.jobs_done,ra_lips_real);}
+    (unsigned long long)q.weather_visits,(unsigned long long)q.sun_cells,(unsigned long long)q.shade_cells,(double)q.moist_shade,(double)q.moist_open,(double)q.moist_sunface,(unsigned long long)q.whoop_frames,q.path_points,q.job,(double)q.job_m,(unsigned long long)q.jobs_done,ra_lips_real);}
   {uint64_t cf=0,blows=0,bf2[4]={0,0,0,0};float cm=0.f;if(ra_session&&mxdirt_session_event_stats(ra_session,&cf,&cm,&blows,bf2))
    fprintf(ra_log,"{\"active\":true,\"kind\":\"events\",\"crash_frames\":%llu,\"crash_groove_m\":%.1f,\"berm_blowouts\":%llu,\"berm_push_vs_hold\":{\"under50\":%llu,\"under80\":%llu,\"under100\":%llu,\"over100\":%llu}}\n",
     (unsigned long long)cf,(double)cm,(unsigned long long)blows,(unsigned long long)bf2[0],(unsigned long long)bf2[1],(unsigned long long)bf2[2],(unsigned long long)bf2[3]);}
@@ -600,6 +604,7 @@ static void ra_soft_setup(uint64_t saved_wear){
  if(ra_log){fprintf(ra_log,"{\"kind\":\"soft_layer\",\"ok\":1,\"thickness_mm\":%u,\"scaled_mm\":%.1f,\"loaded\":%d,\"tiles\":%u}\n",ra_soft_mm,(double)(t*1000.f),loaded,v.allocated);fflush(ra_log);}
 }
 #include "mxdirt_bike.inc"
+#include "mxdirt_probes.inc"
 static int ra_setup(void) {
  if(ra_session)return 1;
  if(ra_setup_attempted||!ra_engine_gap())return 0;
@@ -751,6 +756,17 @@ static int ra_wheel(void *bike,int wheel,float dt) {
 static void ra_settings_live(void);
 /* fork: menu requests (any thread sets, owner runs them here between physics steps): 1 reset, 2 smooth, 3 water */
 static volatile LONG ra_menu_request,ra_menu_moisture,ra_rain_permille;static double ra_last_solver_ms; /* fork: rain 0..1000 from the menu's wetness poll */
+/* fork, plan step 3: the sun from the render plugin (it reads the game's GL light 0), once a second; offline only
+   (online every rider dries the same). Logged once per track. sun_flip_z: calibration if the shade lands on the
+   wrong side of the berms. */
+static void ra_sun_poll(void){
+ static DWORD tick;static uint64_t logged;const DWORD now=GetTickCount();if(!ra_session||now-tick<1000)return;tick=now;
+ typedef int (*SunFn)(float*);HMODULE r=GetModuleHandleA("mx_dirt_render.dlo");SunFn fn=r?(SunFn)(uintptr_t)GetProcAddress(r,"MxDirtRenderSun"):NULL;
+ float d[3];if(!fn||!fn(d))return;if(ra_sun_flip_z)d[2]=-d[2];
+ const int ok=mxdirt_session_set_sun(ra_session,d,ra_online?0.f:(float)ra_sun_drying);
+ if(ra_log&&logged!=ra_generation){logged=ra_generation;fprintf(ra_log,"{\"kind\":\"sun\",\"dir\":[%.3f,%.3f,%.3f],\"ok\":%d,\"percent\":%u,\"online\":%d,\"flip_z\":%u}\n",
+  (double)d[0],(double)d[1],(double)d[2],ok,ra_sun_drying,ra_online,ra_sun_flip_z);fflush(ra_log);}
+}
 static void ra_menu_ops(void){
  const LONG op=InterlockedExchange(&ra_menu_request,0);if(!op||!ra_session||ra_online)return;
  int ok=0;
@@ -780,9 +796,10 @@ static void ra_complete_frame(int elapsed) {
   if(ra_game_deform_off)frames[w].deformation_enabled=0; /* in-game Deformation 0 */
   if(mxb_frame_snapshot_controller_values(&f,w,&frames[w])!=MXB_FRAME_OK){ra_reject(-106);return;}
  }
- ra_tyre_from_memory(); /* fork: once per track, packed bikes */
+ ra_tyre_from_memory(); /* fork: once per track, packed bikes */ ra_weather_watch(); /* fork: read only */
  mxdirt_session_set_crashed(ra_session,ra_telemetry_frame());
  mxdirt_session_set_rain(ra_session,(float)ra_rain_permille/1000.f); /* fork (3, 4) */
+ ra_sun_poll(); /* fork, plan step 3 */
  {MxdirtPhaseStats q;LONG kind=0,pct=0;if(mxdirt_session_phase_stats(ra_session,&q,0)){ /* fork: HUD line for running jobs */
    if(q.wave){kind=q.wave;pct=(LONG)(100.f*q.wave_progress);}else if(q.job){kind=2+q.job;pct=(LONG)(100.f*q.job_progress);}else if(q.moisture_easing)kind=5;}
   InterlockedExchange(&ra_job_kind,kind);InterlockedExchange(&ra_job_pct,pct);} /* fork: a crashed bike leaves a crash mark, no tyre wear */
@@ -1105,7 +1122,7 @@ static const RaSetting ra_settings[]={
  {"soil","dirt_sim_depth_percent",60,10,300,&ra_dirt_sim_depth},{"soil","dirt_sim_firmness_percent",55,0,100,&ra_dirt_sim_firmness},
  {"soil","dirt_sim_moisture_percent",35,0,100,&ra_dirt_sim_moisture},{"soil","braking_bumps_percent",100,0,200,&ra_bumps_percent},
  {"soil","rolling_bumps_percent",60,0,100,&ra_rolling_bumps_percent},{"soil","packed_hardness_percent",100,25,200,&ra_hardness_percent},
- {"soil","breakdown_percent",100,0,300,&ra_breakdown_percent},{"soil","drying_percent",100,0,400,&ra_drying_percent},
+ {"soil","breakdown_percent",100,0,300,&ra_breakdown_percent},{"soil","drying_percent",100,0,400,&ra_drying_percent},{"soil","sun_drying_percent",100,0,200,&ra_sun_drying},{"soil","sun_flip_z",0,0,1,&ra_sun_flip_z},
  {"soil","sweep_percent",100,0,300,&ra_sweep_percent},{"soil","sharp_ruts",0,0,1,&ra_sharp_ruts},
  {"soil","rut_capture_percent",100,0,300,&ra_capture_percent},{"soil","wall_cohesion_percent",100,0,300,&ra_cohesion_percent},
  {"soil","roost_clods_percent",100,0,300,&ra_clods_percent},{"soil","rut_width_cm",36,0,200,&ra_rut_width_cm},{"soil","wall_angle_deg",40,0,85,&ra_wall_angle_deg},{"soil","lean_erosion_percent",100,0,200,&ra_lean_erosion},{"soil","gentle_print_percent",70,0,100,&ra_gentle_print},{"soil","boot_prints_threshold_percent",8,0,50,&ra_boot_threshold},{"soil","crash_marks_percent",100,0,200,&ra_crash_marks},{"soil","berm_blowout_percent",100,0,200,&ra_berm_blowout},{"soil","prewear_by_class",1,0,1,&ra_prewear_by_class},{"soil","exposed_base_percent",100,0,300,&ra_exposed_pct},{"soil","crust_percent",100,0,300,&ra_crust_pct},{"soil","puddles_percent",100,0,300,&ra_puddles_pct},{"soil","rain_erosion_percent",100,0,300,&ra_erosion_pct},{"soil","sand_whoops_percent",100,0,300,&ra_whoops_pct},{"soil","lips_realistic",0,0,1,&ra_lips_real},{"soil","soft_as_soil",0,0,1,&ra_soft_as_soil},{"menu","skip_animations",0,0,1,&ra_skip_anim},{"soil","use_telemetry",1,0,1,&ra_use_telemetry},{"soil","use_bike_tyres",1,0,1,&ra_use_bike_tyres},{"soil","prewear_riders",50,0,400,&ra_prewear_riders},

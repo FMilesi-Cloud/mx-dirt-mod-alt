@@ -19,6 +19,7 @@ static const MenuRow menu_phys[]={
  {"Dureza de la linea compactada","Packed line hardness",MK_VAL,0,"soil","packed_hardness_percent",25,200,5,100,"%",0,0},
  {"Humedad al regar","Moisture when watered",MK_VAL,0,"soil","dirt_sim_moisture_percent",0,100,5,35,"%",0,0},
  {"Velocidad de secado","Drying speed",MK_VAL,0,"soil","drying_percent",0,400,10,100,"%",0,0},
+ {"Efecto del sol (sombra seca lento)","Sun effect (shade dries slower)",MK_VAL,0,"soil","sun_drying_percent",0,200,10,100,"%",0,0},
  {"Ancho de surco","Rut width",MK_VAL,0,"soil","rut_width_cm",0,80,2,36,"cm",0,0},
  {"Angulo max. de pared","Max wall angle",MK_VAL,0,"soil","wall_angle_deg",0,85,1,40,"deg",0,0},
  {"Erosion por inclinacion","Lean erosion",MK_VAL,0,"soil","lean_erosion_percent",0,200,10,100,"%",0,0},

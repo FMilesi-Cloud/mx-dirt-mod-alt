@@ -34,4 +34,5 @@ void mxdirt_content_note(const char *fmt,...);
 /* fork: [0] GPU ms of the last measured pass, [1] frames drawn this track */
 void mxdirt_content_stats(double out[2]);
 void mxdirt_content_renderer(char *out,size_t cap); /* fork: GL_RENDERER ("" before the first GL frame) */
+int mxdirt_content_sun(float out[3]); /* fork: unit vector towards the game's sun, world axes; 0 before the first frame */
 #endif

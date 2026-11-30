@@ -419,6 +419,7 @@ API void EventInit(void *data,int size){
 /* fork: for the core plugin's menu: [0] GPU ms, [1] frames drawn, [2] 1 hooks live, 0 off, -1 another plugin took a hook */
 API int MxDirtRenderStats(double out[3]){if(!out)return 0;mxdirt_content_stats(out);out[2]=atomic(&foreign)?-1.:atomic(&event_allowed)?1.:0.;return 1;}
 API int MxDirtRenderGpu(char *out,int cap){if(!out||cap<=0)return 0;mxdirt_content_renderer(out,(size_t)cap);return out[0]!=0;} /* fork: for the core menu */
+API int MxDirtRenderSun(float out[3]){return mxdirt_content_sun(out);} /* fork, plan step 3: for the core's sun / shade drying */
 API void RunInit(void *data,int size){
  (void)data;(void)size;DWORD error=GetLastError();if(lifecycle_owner()&&atomic(&event_allowed)){
   InterlockedExchange(&run_initialized,1);notify_lifecycle(MXDIRT_RUN_INIT);}SetLastError(error);

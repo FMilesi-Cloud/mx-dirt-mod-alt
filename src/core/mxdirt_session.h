@@ -63,6 +63,9 @@ typedef struct {float exposed_percent,crust_percent,puddles_percent,erosion_perc
 int mxdirt_session_set_phases(MxdirtSession *,const MxdirtPhases *);
 /* fork: rain on the track 0..1 (Overhaul's wet track / the game's weather), for the next steps. */
 void mxdirt_session_set_rain(MxdirtSession *,float rain);
+/* fork, plan step 3: the game's sun (unit vector towards it, world axes, y up) and how much it changes drying
+   0..200 % (0 = the same everywhere). The exposure map is cleared when the direction moves. */
+int mxdirt_session_set_sun(MxdirtSession *,const float dir[3],float gain_percent);
 /* fork: the recorded lap line (x,z metres from the terrain centre, n points) the track crew follows. Owner. */
 int mxdirt_session_set_path(MxdirtSession *,const float *xz,uint32_t n);
 /* fork: send the crew along that line: 1 grader, 2 water truck (0 if no line); instant = the whole line now. */
@@ -81,9 +84,11 @@ int mxdirt_session_bike(const MxdirtSession *,float *x,float *z);
 int mxdirt_session_terrain_wave(MxdirtSession *,int op);
 /* fork: ease the soil moisture to percent over seconds (0 = at once). */
 int mxdirt_session_ease_moisture(MxdirtSession *,float percent,float seconds);
-typedef struct {uint64_t exposed_cells,crust_breaks,weather_visits,water_moves,whoop_frames,jobs_done,puddle_cells,crust_cells;
+typedef struct {uint64_t exposed_cells,crust_breaks,weather_visits,water_moves,whoop_frames,jobs_done,puddle_cells,crust_cells,sun_cells,shade_cells;
     double eroded_m3;float sweep_s,rain,job_m;int job;uint32_t path_points;
-    int wave,moisture_easing;float wave_progress,job_progress;} MxdirtPhaseStats;
+    int wave,moisture_easing;float wave_progress,job_progress;
+    float moist_shade,moist_open,moist_sunface; /* fork, step 3 (counts only): mean moisture offset, %, by sun exposure; -1000 none */
+} MxdirtPhaseStats;
 /* counts = 1: also sample the grid for puddle / crust cells (~0.5 ms: the log only, never per frame) */
 int mxdirt_session_phase_stats(const MxdirtSession *,MxdirtPhaseStats *,int counts);
 /* fork: the game's crash flag for the next step (from telemetry): no tyre wear, crash marks instead. */

@@ -307,6 +307,16 @@ int mxdirt_session_set_phases(MxdirtSession *s,const MxdirtPhases *v){
     return 1;
 }
 void mxdirt_session_set_rain(MxdirtSession *s,float rain){if(s)s->rain=isfinite(rain)?fmaxf(0.f,fminf(1.f,rain)):0.f;}
+int mxdirt_session_set_sun(MxdirtSession *s,const float dir[3],float gain_percent){
+    if(!s||!s->sim||!dir||!isfinite(gain_percent)||gain_percent<0.f||gain_percent>200.f)return 0;
+    MxbSoilSim *m=s->sim;const float n=sqrtf(dir[0]*dir[0]+dir[1]*dir[1]+dir[2]*dir[2]);
+    if(!(n>.5f&&n<2.f)||!(dir[1]/n>.05f)){m->sun_gain=0.f;return 0;} /* below the horizon: no sun term */
+    if(!m->sun){m->sun=calloc((size_t)m->size*m->size,1);if(!m->sun){m->sun_gain=0.f;return 0;}}
+    float d[3]={dir[0]/n,dir[1]/n,dir[2]/n};
+    if(fabsf(d[0]-m->sun_dir[0])+fabsf(d[1]-m->sun_dir[1])+fabsf(d[2]-m->sun_dir[2])>.01f){
+        memcpy(m->sun_dir,d,sizeof(d));memset(m->sun,0,(size_t)m->size*m->size);s->wx.sun_cells=s->wx.shade_cells=0;}
+    m->sun_gain=gain_percent/100.f;return 1;
+}
 int mxdirt_session_set_path(MxdirtSession *s,const float *xz,uint32_t n){
     if(!owned(s)||!xz||n<2||n>20000)return 0;float *c=malloc((size_t)n*2*sizeof(float));if(!c)return 0;
     memcpy(c,xz,(size_t)n*2*sizeof(float));free(s->path);s->path=c;s->path_n=n;s->job=0;
@@ -361,9 +371,14 @@ int mxdirt_session_phase_stats(const MxdirtSession *s,MxdirtPhaseStats *o,int co
     o->wave=s->wave;o->wave_progress=s->wave?fminf(1.f,s->wave_reach/(float)m->size):0.f;
     o->job_progress=s->job&&s->path_len>0.f?fminf(1.f,s->job_m/s->path_len):0.f;o->moisture_easing=s->moist_rate>0.f;
     o->exposed_cells=m->exposed_cells;o->crust_breaks=m->crust_breaks;o->eroded_m3=m->eroded_m3;
-    o->weather_visits=s->wx.visits;o->water_moves=s->wx.moved;o->sweep_s=s->wx.last_sweep;o->rain=s->rain;
+    o->weather_visits=s->wx.visits;o->water_moves=s->wx.moved;o->sun_cells=s->wx.sun_cells;o->shade_cells=s->wx.shade_cells;o->sweep_s=s->wx.last_sweep;o->rain=s->rain;
     o->whoop_frames=s->whoop_frames;o->job=s->job;o->job_m=s->job_m;o->jobs_done=s->jobs_done;o->path_points=s->path_n;
-    if(counts){const size_t n=(size_t)m->size*m->size;uint64_t wet=0,cr=0;for(size_t k=0;k<n;k+=7){wet+=m->water[k]>25;cr+=m->crust[k]>128;}o->puddle_cells=wet*7;o->crust_cells=cr*7;} /* sampled */
+    if(counts){const size_t n=(size_t)m->size*m->size;uint64_t wet=0,cr=0;for(size_t k=0;k<n;k+=7){wet+=m->water[k]>25;cr+=m->crust[k]>128;}o->puddle_cells=wet*7;o->crust_cells=cr*7; /* sampled */
+        double sum[3]={0,0,0};uint64_t num[3]={0,0,0};o->moist_shade=o->moist_open=o->moist_sunface=-1000.f;
+        if(m->sun)for(size_t k=0;k<n;k+=7){const uint8_t v=m->sun[k];if(!v||!m->mat[k])continue;const float e=(float)(v-1)/254.f*1.5f;
+            const int b=e<.5f?0:e<1.1f?1:2;sum[b]+=m->moist_off[k];num[b]++;}
+        float *out[3]={&o->moist_shade,&o->moist_open,&o->moist_sunface};
+        for(int b=0;b<3;b++)if(num[b])*out[b]=(float)(sum[b]/(double)num[b]*100./255.);}
     return 1;
 }
 int mxdirt_session_boot_stats(const MxdirtSession *s,uint64_t *steps,float *load_ref,uint64_t frames[4]){

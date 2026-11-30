@@ -14,6 +14,7 @@
 #include <string.h>
 #include <wchar.h>
 static DWORD rc_thread;
+static float rc_sun[3];static int rc_sun_ok; /* fork, plan step 3: last sun direction */
 static char rc_renderer[128];static float rc_budget_ms=3.f,rc_gpu_ema; /* fork: adaptive quality */ /* fork: GL_RENDERER, for the core menu */
 static int rc_started,rc_live,rc_retire,rc_fault;static double rc_gpu_last; /* fork: for the core menu */
 static int rc_dirt,rc_dirt_fault,rc_soft=1,rc_soft_live,rc_soft_solid=1,rc_tyre_sink=1,rc_soft_mesh=0,rc_soft_live_tyres=1;static float rc_soft_mesh_m=30.f;
@@ -260,6 +261,12 @@ int mxdirt_content_draw(const MxDirtCameraScope *scope,const MxDirtTsTerrain *te
       spare (under 75 %); a ~0.5 s average, so one slow frame (a load, a camera cut) moves nothing */
    if(rc_budget_ms>0.f&&g>0.&&g<200.){rc_gpu_ema=rc_gpu_ema>0.f?rc_gpu_ema+.03f*((float)g-rc_gpu_ema):(float)g;float q=rc_look.quality>0.f?rc_look.quality:1.f;
     if(rc_gpu_ema>rc_budget_ms)q-=.01f;else if(rc_gpu_ema<.75f*rc_budget_ms)q+=.005f;rc_look.quality=q<.4f?.4f:q>1.f?1.f:q;}}}
+ /* fork: the game's sun (GL light 0, eye space as the game set it) in world axes, for the plan's sun / shade drying */
+ if((rc_frames%600==0||!rc_sun_ok)&&scope){GLfloat L[4]={0,0,0,0};glGetLightfv(GL_LIGHT0,GL_POSITION,L);const float *m=scope->modelview;float wv[3];
+  for(int c=0;c<3;c++)wv[c]=m[c*4]*L[0]+m[c*4+1]*L[1]+m[c*4+2]*L[2];
+  const float n=sqrtf(wv[0]*wv[0]+wv[1]*wv[1]+wv[2]*wv[2]);
+  if(n>1e-3f&&isfinite(n)){for(int c=0;c<3;c++)rc_sun[c]=wv[c]/n;rc_sun_ok=1;}
+  if(rc_frames%600==0)mxdirt_content_note("sun eye=%.3f,%.3f,%.3f,%.1f world=%.3f,%.3f,%.3f",(double)L[0],(double)L[1],(double)L[2],(double)L[3],(double)wv[0],(double)wv[1],(double)wv[2]);}
  if(rc_budget_ms>0.f&&rc_frames%600==0)mxdirt_content_note("quality=%.2f gpu_avg_ms=%.2f budget_ms=%.1f",(double)(rc_look.quality>0.f?rc_look.quality:1.f),(double)rc_gpu_ema,(double)rc_budget_ms);
  if(rc_frames<=8||rc_frames%120==0){
   int fbo=0,samples=0,skip=0,vw=0,vh=0;mxdirt_gl_target(rc_gl,&fbo,&samples,&skip);mxdirt_gl_gpu(rc_gl,NULL,&vw,&vh);
@@ -283,4 +290,5 @@ end:SetLastError(error);
 }
 /* fork: last GPU ms of the pass and frames drawn, for the core plugin's menu */
 void mxdirt_content_renderer(char *out,size_t cap){if(out&&cap)snprintf(out,cap,"%s",rc_renderer);}
+int mxdirt_content_sun(float out[3]){if(!out||!rc_sun_ok)return 0;memcpy(out,rc_sun,sizeof(rc_sun));return 1;}
 void mxdirt_content_stats(double out[2]){out[0]=rc_gpu_last;out[1]=(double)rc_frames;}

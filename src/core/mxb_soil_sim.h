@@ -133,6 +133,10 @@ typedef struct {
     /* fork, phases 3-4 (display + physics, not saved with the track): water depth 0..255 = 0..5.1 cm (.2 mm units),
        dry crust 0..255, exposed hard base 0 / 255 */
     uint8_t *water,*crust,*exposed;
+    /* fork, plan step 3: sun exposure per worked cell, worked out once on first visit (0 = not yet, 1..255 ->
+       0..1.5: 0 in a terrain shadow, 1 flat open ground, more on a face turned to the sun). sun_dir: towards the sun,
+       world axes (x, y up, z); sun_gain 0 = drying the same everywhere. Set by the host (mxdirt_session_set_sun). */
+    uint8_t *sun;float sun_dir[3],sun_gain;
     uint32_t wx_row;          /* weather pass: next row to visit */
     double eroded_m3;uint64_t crust_breaks,exposed_cells;
     float texel_off;          /* texel centre offset: .5 (blended publication) or 1 (vertex-exact: texel q sits on vertex q+1) */
@@ -175,7 +179,7 @@ static inline MxbSoilSimParams mxb_soil_sim_defaults(void){
     p.breakdown=1.f;p.drying=1.f;p.sweep=1.f;p.capture=1.f;p.cohesion=1.f;p.clods=1.f;p.hardpan=.20f;p.band=MXB_SIM_BAND;p.lean_gain=.7f;p.slip_sink=1.f;p.gentle_gain=.7f;p.gain_lo=.75f;p.gain_hi=1.3f;p.exposed_gain=1.f;p.crust_gain=1.f;p.water_gain=1.f;p.erosion_gain=1.f;p.lip_real=0.f; /* v7: Pro ruts top out ~22 cm and run ~.55 m wide */
     return p;
 }
-static inline void mxb_soil_sim_destroy(MxbSoilSim *s){if(s){free(s->h);free(s->loose);free(s->comp);free(s->mat);free(s->moist_off);free(s->clods);free(s->print);free(s->print_dir);free(s->print_off);free(s->tiles);free(s->base);free(s->water);free(s->crust);free(s->exposed);free(s);}}
+static inline void mxb_soil_sim_destroy(MxbSoilSim *s){if(s){free(s->h);free(s->loose);free(s->comp);free(s->mat);free(s->moist_off);free(s->clods);free(s->print);free(s->print_dir);free(s->print_off);free(s->tiles);free(s->base);free(s->water);free(s->crust);free(s->exposed);free(s->sun);free(s);}}
 /* size: encoded texels per side (multiple of 128); span: metres covered;
    per_unit: metres per encoded unit; ref: neutral encoded value. */
 static inline MxbSoilSim *mxb_soil_sim_create(uint32_t size,float span_x,float span_z,float per_unit,float ref,float native_m){
